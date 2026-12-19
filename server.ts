@@ -1,0 +1,1960 @@
+import express from 'express';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import zlib from 'zlib';
+import { spawn } from 'child_process';
+import { fileURLToPath } from 'url';
+import { createServer as createViteServer } from 'vite';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+interface MojangVersion {
+  id: string;
+  type: 'release' | 'snapshot' | 'old_beta' | 'old_alpha';
+  releaseTime: string;
+}
+
+const FALLBACK_VERSIONS: MojangVersion[] = [
+  { id: '1.21.5', type: 'release', releaseTime: '2025-03-25T12:00:00+00:00' },
+  { id: '1.21.4', type: 'release', releaseTime: '2024-12-03T12:00:00+00:00' },
+  { id: '1.21.3', type: 'release', releaseTime: '2024-10-23T12:00:00+00:00' },
+  { id: '1.21.1', type: 'release', releaseTime: '2024-08-08T12:00:00+00:00' },
+  { id: '1.21', type: 'release', releaseTime: '2024-06-13T12:00:00+00:00' },
+  { id: '1.20.6', type: 'release', releaseTime: '2024-04-29T12:00:00+00:00' },
+  { id: '1.20.4', type: 'release', releaseTime: '2023-12-07T12:00:00+00:00' },
+  { id: '1.20.2', type: 'release', releaseTime: '2023-09-21T12:00:00+00:00' },
+  { id: '1.20.1', type: 'release', releaseTime: '2023-06-12T12:00:00+00:00' },
+  { id: '1.19.4', type: 'release', releaseTime: '2023-03-14T12:00:00+00:00' },
+  { id: '1.19.2', type: 'release', releaseTime: '2022-08-05T12:00:00+00:00' },
+  { id: '1.18.2', type: 'release', releaseTime: '2022-02-28T12:00:00+00:00' },
+  { id: '1.17.1', type: 'release', releaseTime: '2021-07-06T12:00:00+00:00' },
+  { id: '1.16.5', type: 'release', releaseTime: '2021-01-15T12:00:00+00:00' },
+  { id: '1.15.2', type: 'release', releaseTime: '2020-01-21T12:00:00+00:00' },
+  { id: '1.14.4', type: 'release', releaseTime: '2019-07-19T12:00:00+00:00' },
+  { id: '1.13.2', type: 'release', releaseTime: '2018-10-22T12:00:00+00:00' },
+  { id: '1.12.2', type: 'release', releaseTime: '2017-09-18T12:00:00+00:00' },
+  { id: '1.11.2', type: 'release', releaseTime: '2016-12-21T12:00:00+00:00' },
+  { id: '1.10.2', type: 'release', releaseTime: '2016-06-23T12:00:00+00:00' },
+  { id: '1.9.4', type: 'release', releaseTime: '2016-05-10T12:00:00+00:00' },
+  { id: '1.8.9', type: 'release', releaseTime: '2015-12-09T12:00:00+00:00' },
+  { id: '1.7.10', type: 'release', releaseTime: '2014-06-26T12:00:00+00:00' },
+  { id: '1.6.4', type: 'release', releaseTime: '2013-09-19T12:00:00+00:00' },
+  { id: '1.5.2', type: 'release', releaseTime: '2013-05-02T12:00:00+00:00' },
+  { id: '1.4.7', type: 'release', releaseTime: '2013-01-09T12:00:00+00:00' },
+  { id: '1.2.5', type: 'release', releaseTime: '2012-04-04T12:00:00+00:00' },
+  { id: '1.0', type: 'release', releaseTime: '2011-11-18T12:00:00+00:00' },
+  { id: '25w14craftmine', type: 'snapshot', releaseTime: '2025-04-01T12:00:00+00:00' },
+  { id: '25w10a', type: 'snapshot', releaseTime: '2025-03-05T12:00:00+00:00' },
+  { id: '24w45a', type: 'snapshot', releaseTime: '2024-11-06T12:00:00+00:00' },
+  { id: '24w14potato', type: 'snapshot', releaseTime: '2024-04-01T12:00:00+00:00' },
+  { id: 'b1.7.3', type: 'old_beta', releaseTime: '2011-07-08T12:00:00+00:00' },
+  { id: 'b1.3_01', type: 'old_beta', releaseTime: '2011-02-23T12:00:00+00:00' },
+  { id: 'a1.2.6', type: 'old_alpha', releaseTime: '2010-12-03T12:00:00+00:00' },
+  { id: 'rd-132211', type: 'old_alpha', releaseTime: '2009-05-13T20:11:00+00:00' },
+];
+
+interface CachedVersions {
+  latest: { release: string; snapshot: string };
+  versions: MojangVersion[];
+  source: 'mojang' | 'fallback';
+  fetchedAt: number;
+}
+
+let cachedVersions: CachedVersions | null = null;
+let cachedForgeData: { promos: Record<string, string>; allCoords: string[]; fetchedAt: number } | null = null;
+let cachedNeoForgeData: { versions: string[]; fetchedAt: number } | null = null;
+
+async function getRealForgeData() {
+  const now = Date.now();
+  if (cachedForgeData && now - cachedForgeData.fetchedAt < 1000 * 60 * 30) {
+    return cachedForgeData;
+  }
+  const [promosRes, metaRes] = await Promise.all([
+    fetch('https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json', {
+      signal: AbortSignal.timeout(5000),
+    }),
+    fetch('https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml', {
+      signal: AbortSignal.timeout(5000),
+    }),
+  ]);
+  const promosJson = promosRes.ok ? await promosRes.json() : { promos: {} };
+  const metaXml = metaRes.ok ? await metaRes.text() : '';
+  const allCoords = Array.from(metaXml.matchAll(/<version>([^<]+)<\/version>/g)).map((m) => m[1]);
+  cachedForgeData = {
+    promos: promosJson?.promos || {},
+    allCoords,
+    fetchedAt: now,
+  };
+  return cachedForgeData;
+}
+
+async function getRealNeoForgeVersions() {
+  const now = Date.now();
+  if (cachedNeoForgeData && now - cachedNeoForgeData.fetchedAt < 1000 * 60 * 30) {
+    return cachedNeoForgeData.versions;
+  }
+  const res = await fetch('https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml', {
+    signal: AbortSignal.timeout(5000),
+  });
+  const xml = res.ok ? await res.text() : '';
+  const versions = Array.from(xml.matchAll(/<version>([^<]+)<\/version>/g)).map((m) => m[1]);
+  cachedNeoForgeData = { versions, fetchedAt: now };
+  return versions;
+}
+
+function getWindowsTntxkRoot(): string {
+  const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
+  return path.join(appData, '.tntxk');
+}
+
+function findInstalledJavaOnDisk(runtimeRoot: string): number[] {
+  const candidates = [8, 16, 17, 21, 25];
+  const installed: number[] = [];
+  for (const ver of candidates) {
+    const dir = path.join(runtimeRoot, `java-${ver}`);
+    if (fs.existsSync(dir)) {
+      installed.push(ver);
+    }
+  }
+  return installed;
+}
+
+function parseSkVer(rawId: string, verJson?: { id?: string; inheritsFrom?: string; mainClass?: string } | null) {
+  const id = String(verJson?.id || rawId || '').trim();
+  const lower = id.toLowerCase();
+  const mc = String(verJson?.mainClass || '').toLowerCase();
+  const inh = verJson?.inheritsFrom ? String(verJson.inheritsFrom).trim() : '';
+
+  if (lower.includes('fabric') || mc.includes('fabricmc')) {
+    const m = id.match(/fabric-loader-([^-]+)-(.+)$/i);
+    return { mcVersion: inh || (m ? m[2] : '1.21.4'), loader: 'fabric', loaderVersion: m ? m[1] : '0.20.1' };
+  }
+  if (lower.includes('neoforge') || mc.includes('neoforged')) {
+    const m = id.match(/neoforge-([0-9a-zA-Z._-]+)/i);
+    return { mcVersion: inh || '1.21.1', loader: 'neoforge', loaderVersion: m ? m[1] : '21.1.124-beta' };
+  }
+  if (lower.includes('forge') || mc.includes('minecraftforge') || mc.includes('cpw.mods')) {
+    const m = id.match(/^([0-9]+\.[0-9]+(?:\.[0-9]+)?)-forge-([0-9.]+)/i);
+    return { mcVersion: inh || (m ? m[1] : '1.20.1'), loader: 'forge', loaderVersion: m ? m[2] : '47.2.0' };
+  }
+  return { mcVersion: inh || id || '1.21.4', loader: 'vanilla', loaderVersion: 'Oficial' };
+}
+
+function readModsInDir(dirPath: string) {
+  if (!fs.existsSync(dirPath)) return [];
+  try {
+    return fs
+      .readdirSync(dirPath)
+      .filter((f) => f.toLowerCase().endsWith('.jar'))
+      .map((f) => {
+        const st = fs.statSync(path.join(dirPath, f));
+        return { name: f.replace(/\.jar$/i, ''), fileName: f, sizeKb: Math.max(1, Math.round(st.size / 1024)) };
+      });
+  } catch {
+    return [];
+  }
+}
+
+function scanSklauncherOnDisk() {
+  const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
+  const mcDir = path.join(appData, '.minecraft');
+  if (!fs.existsSync(mcDir)) {
+    return { ok: true, found: false, hasSklauncher: false, mcPath: mcDir, items: [] };
+  }
+
+  let hasSklauncher = fs.existsSync(path.join(mcDir, 'sklauncher')) || fs.existsSync(path.join(appData, '.sklauncher'));
+  const versionsDir = path.join(mcDir, 'versions');
+  const versionMap = new Map<string, { id?: string; inheritsFrom?: string; mainClass?: string }>();
+
+  if (fs.existsSync(versionsDir)) {
+    for (const entry of fs.readdirSync(versionsDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const jsonPath = path.join(versionsDir, entry.name, `${entry.name}.json`);
+      if (fs.existsSync(jsonPath)) {
+        try {
+          versionMap.set(entry.name, JSON.parse(fs.readFileSync(jsonPath, 'utf8')));
+        } catch {
+          versionMap.set(entry.name, { id: entry.name });
+        }
+      } else if (fs.existsSync(path.join(versionsDir, entry.name, `${entry.name}.jar`))) {
+        versionMap.set(entry.name, { id: entry.name });
+      }
+    }
+  }
+
+  const globalMods = readModsInDir(path.join(mcDir, 'mods'));
+  let profiles: Record<string, { name?: string; lastVersionId?: string; gameDir?: string; javaArgs?: string }> = {};
+
+  for (const cand of [path.join(mcDir, 'launcher_profiles.json'), path.join(mcDir, 'sklauncher', 'profiles.json')]) {
+    if (fs.existsSync(cand)) {
+      try {
+        const data = JSON.parse(fs.readFileSync(cand, 'utf8'));
+        if (data?.profiles && typeof data.profiles === 'object') {
+          profiles = { ...profiles, ...data.profiles };
+        }
+        if (cand.includes('sklauncher') || data?.selectedProfile) hasSklauncher = true;
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  const items: Array<Record<string, unknown>> = [];
+  const covered = new Set<string>();
+
+  for (const [k, prof] of Object.entries(profiles)) {
+    const rawVer = String(prof?.lastVersionId || '').trim();
+    if (!rawVer || rawVer === 'latest-release' || rawVer === 'latest-snapshot') continue;
+    covered.add(rawVer.toLowerCase());
+    const vJson = versionMap.get(rawVer) || null;
+    const parsed = parseSkVer(rawVer, vJson);
+    const modList = prof?.gameDir ? readModsInDir(path.join(prof.gameDir, 'mods')) : parsed.loader !== 'vanilla' ? globalMods : [];
+    items.push({
+      skId: `profile:${k}`,
+      name: String(prof?.name || rawVer).trim() || rawVer,
+      versionId: rawVer,
+      mcVersion: parsed.mcVersion,
+      loader: parsed.loader,
+      loaderVersion: parsed.loaderVersion,
+      jvmArgs: prof?.javaArgs,
+      gameDir: prof?.gameDir,
+      mods: modList,
+      kind: 'profile',
+    });
+  }
+
+  for (const [verId, vJson] of versionMap.entries()) {
+    const id = String(vJson?.id || verId).trim();
+    if (covered.has(id.toLowerCase())) continue;
+    const parsed = parseSkVer(id, vJson);
+    items.push({
+      skId: `version:${id}`,
+      name: parsed.loader === 'vanilla' ? `SKlauncher ${parsed.mcVersion}` : `SKlauncher ${parsed.mcVersion} (${parsed.loader})`,
+      versionId: id,
+      mcVersion: parsed.mcVersion,
+      loader: parsed.loader,
+      loaderVersion: parsed.loaderVersion,
+      mods: parsed.loader !== 'vanilla' ? globalMods : [],
+      kind: 'version',
+    });
+  }
+
+  return { ok: true, found: items.length > 0, hasSklauncher, mcPath: mcDir, items };
+}
+
+async function startServer() {
+  const app = express();
+  app.use(express.json({ limit: '15mb' }));
+
+  const getPublicOrigin = (req: express.Request): string => {
+    if (process.env.APP_URL) return String(process.env.APP_URL).replace(/\/+$/, '');
+    const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '127.0.0.1:3000').split(',')[0].trim();
+    return `${proto}://${host}`;
+  };
+
+  app.get('/robots.txt', (req, res) => {
+    const origin = getPublicOrigin(req);
+    res.type('text/plain').send(`User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`);
+  });
+
+  app.get(['/google2f027a4ec493e290.html', '/download/google2f027a4ec493e290.html'], (_req, res) => {
+    res.type('text/html').send('google-site-verification: google2f027a4ec493e290.html');
+  });
+
+  app.get('/sitemap.xml', (req, res) => {
+    const origin = getPublicOrigin(req);
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>${origin}/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>${origin}/download</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+</urlset>`;
+    res.type('application/xml').send(xml);
+  });
+
+  app.get('/api/system/info', (_req, res) => {
+    const isWindows = process.platform === 'win32';
+    const root = isWindows ? getWindowsTntxkRoot() : path.join(os.homedir(), '.tntxk');
+    const runtimeDir = path.join(root, 'runtime');
+    const installedJavaVersions = isWindows ? findInstalledJavaOnDisk(runtimeDir) : [];
+
+    res.json({
+      platform: process.platform,
+      isWindows,
+      tntxkRoot: root,
+      installedJavaVersions,
+    });
+  });
+
+  app.get('/api/mobile/executor.sh', (req, res) => {
+    const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https');
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '127.0.0.1:3000');
+    const origin = `${proto}://${host}`;
+    const script = `#!/usr/bin/env bash
+if [ -z "\${BASH_VERSION:-}" ] && command -v bash >/dev/null 2>&1; then
+  exec bash "$0" "$@"
+fi
+set +x
+set -u
+export DEBIAN_FRONTEND=noninteractive
+PORT=25596
+ROOT_DIR="$HOME/.tntxk-mobile"
+SCRIPTS_DIR="$ROOT_DIR/scripts"
+mkdir -p "$ROOT_DIR" "$SCRIPTS_DIR" "$ROOT_DIR/logs"
+
+clear 2>/dev/null || true
+echo "============================================"
+echo "  TnTxk Mobile Executor - Criador: luigifgiko"
+echo "============================================"
+
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "[1/3] Instalando Python silenciosamente (aguarde)..."
+  if command -v pkg >/dev/null 2>&1; then
+    yes | pkg update -y -o Dpkg::Options::="--force-confnew" >/dev/null 2>&1 || true
+    yes | pkg install -y -o Dpkg::Options::="--force-confnew" python >/dev/null 2>&1 || true
+  fi
+fi
+
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "[ERRO] Python 3 nao encontrado. No Termux (F-Droid), rode: pkg install -y python"
+  exit 1
+fi
+echo "[1/3] Python pronto."
+
+if command -v termux-setup-storage >/dev/null 2>&1 && [ ! -d "$HOME/storage/shared" ]; then
+  echo "[2/3] Liberando acesso ao armazenamento..."
+  termux-setup-storage >/dev/null 2>&1 || true
+else
+  echo "[2/3] Armazenamento pronto."
+fi
+
+cat > "$ROOT_DIR/bridge.py" <<'PYEOF'
+import json, os, re, shutil, signal, subprocess, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+PORT = 25596
+ROOT_DIR = os.path.expanduser("~/.tntxk-mobile")
+SCRIPTS_DIR = os.path.join(ROOT_DIR, "scripts")
+os.makedirs(SCRIPTS_DIR, exist_ok=True)
+JOBS = {}
+JOBS_LOCK = threading.Lock()
+
+class MobileHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+
+def read_mobile_specs():
+    total_mb, avail_mb = 3072, 1400
+    try:
+        with open("/proc/meminfo", "r", encoding="utf-8", errors="ignore") as f:
+            txt = f.read()
+        m_tot = re.search(r"MemTotal:\\s+(\\d+)\\s+kB", txt)
+        m_avl = re.search(r"MemAvailable:\\s+(\\d+)\\s+kB", txt)
+        if m_tot: total_mb = max(512, int(m_tot.group(1)) // 1024)
+        if m_avl: avail_mb = max(256, int(m_avl.group(1)) // 1024)
+    except Exception:
+        pass
+    java_ver = 0
+    if shutil.which("java"):
+        try:
+            out = subprocess.check_output(["java", "-version"], stderr=subprocess.STDOUT, text=True, timeout=3)
+            m = re.search(r'version "(\\d+)', out)
+            if m:
+                v = int(m.group(1))
+                java_ver = 8 if v == 1 else v
+        except Exception:
+            pass
+    runtimes = []
+    home_shared = os.path.expanduser("~/storage/shared")
+    for pkg_name, label, mc_path in [
+        ("net.kdt.pojavlaunch", "PojavLauncher", "/sdcard/games/PojavLauncher/.minecraft"),
+        ("net.kdt.pojavlaunch", "PojavLauncher", "/sdcard/Android/data/net.kdt.pojavlaunch/files/.minecraft"),
+        ("net.kdt.pojavlaunch", "PojavLauncher", os.path.join(home_shared, "Android/data/net.kdt.pojavlaunch/files/.minecraft")),
+        ("com.movtery.zalithlauncher", "Zalith Launcher", "/sdcard/Android/data/com.movtery.zalithlauncher/files/.minecraft"),
+        ("com.tungsten.fcl", "Fold Craft Launcher", "/sdcard/FCL/.minecraft"),
+    ]:
+        if os.path.exists(mc_path) or os.path.exists(os.path.dirname(mc_path)):
+            if not any(r["mcDir"] == mc_path for r in runtimes):
+                runtimes.append({"id": pkg_name, "label": label, "mcDir": mc_path})
+    return {
+        "totalRamMb": total_mb,
+        "availRamMb": avail_mb,
+        "recommendedRamMb": max(768, min(2048, int(total_mb * 0.38))),
+        "cpuCores": os.cpu_count() or 4,
+        "javaVersion": java_ver,
+        "hasTermuxX11": bool(shutil.which("termux-x11")),
+        "detectedAndroidLaunchers": runtimes,
+    }
+
+def start_job(script_name, script_content):
+    safe_name = re.sub(r"[^a-zA-Z0-9_-]", "", script_name or "") or "tntxk-mobile"
+    script_path = os.path.join(SCRIPTS_DIR, f"{safe_name}.sh")
+    with open(script_path, "w", encoding="utf-8", newline="\\n") as f:
+        f.write(script_content.replace("\\r\\n", "\\n"))
+    os.chmod(script_path, 0o755)
+    job_id = f"mob-{int(time.time() * 1000)}"
+    job = {"id": job_id, "proc": None, "lines": [], "status": "running", "exitCode": None}
+    with JOBS_LOCK:
+        JOBS[job_id] = job
+    def runner():
+        try:
+            proc = subprocess.Popen(["bash", script_path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+            job["proc"] = proc
+            if proc.stdout:
+                for raw_line in iter(proc.stdout.readline, ""):
+                    line = raw_line.rstrip("\\r\\n")
+                    if line:
+                        with JOBS_LOCK:
+                            job["lines"].append(line)
+                            if len(job["lines"]) > 2500:
+                                job["lines"] = job["lines"][-2000:]
+            rc = proc.wait()
+            with JOBS_LOCK:
+                job["status"] = "exited"
+                job["exitCode"] = int(rc)
+        except Exception as exc:
+            with JOBS_LOCK:
+                job["lines"].append(f"[ERRO TNTXK MOBILE] {exc}")
+                job["status"] = "exited"
+                job["exitCode"] = 1
+    threading.Thread(target=runner, daemon=True).start()
+    return job_id, script_path
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, format, *args): return
+    def _cors_headers(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Private-Network", "true")
+    def _send_json(self, code, obj):
+        body = json.dumps(obj).encode("utf-8")
+        self.send_response(code)
+        self._cors_headers()
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def do_OPTIONS(self):
+        self.send_response(204); self._cors_headers(); self.end_headers()
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        if parsed.path == "/status":
+            specs = read_mobile_specs()
+            self._send_json(200, {
+                "ok": True, "platform": "android", "supportsEmbeddedLogs": True,
+                "installedJavaVersions": [specs["javaVersion"]] if specs["javaVersion"] > 0 else [],
+                "specs": specs,
+            })
+            return
+        if parsed.path == "/logs":
+            qs = parse_qs(parsed.query)
+            job_id = (qs.get("jobId") or [""])[0]
+            try: since = max(0, int((qs.get("since") or ["0"])[0]))
+            except Exception: since = 0
+            with JOBS_LOCK:
+                job = JOBS.get(job_id)
+                if not job:
+                    self._send_json(404, {"ok": False, "error": "Job nao encontrado"}); return
+                self._send_json(200, {
+                    "ok": True, "status": job["status"], "exitCode": job["exitCode"],
+                    "totalLines": len(job["lines"]), "lines": job["lines"][since:],
+                })
+            return
+        self._send_json(404, {"ok": False, "error": "Rota nao encontrada"})
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", "0") or "0")
+        raw = self.rfile.read(length) if length > 0 else b"{}"
+        try: payload = json.loads(raw.decode("utf-8"))
+        except Exception: payload = {}
+        if self.path == "/launch":
+            sc = payload.get("scriptContent", "")
+            if not sc:
+                self._send_json(400, {"ok": False, "error": "scriptContent vazio"}); return
+            job_id, sp = start_job(payload.get("scriptName", "tntxk-mobile"), sc)
+            self._send_json(200, {"ok": True, "jobId": job_id, "scriptPath": sp}); return
+        if self.path == "/stop":
+            jid = str(payload.get("jobId", ""))
+            with JOBS_LOCK: job = JOBS.get(jid)
+            if job and job.get("proc"):
+                try: job["proc"].terminate()
+                except Exception: pass
+            self._send_json(200, {"ok": True}); return
+        self._send_json(404, {"ok": False, "error": "Rota nao encontrada"})
+
+if __name__ == "__main__":
+    pid_file = os.path.join(ROOT_DIR, "bridge.pid")
+    if os.path.exists(pid_file):
+        try:
+            old_pid = int(open(pid_file).read().strip())
+            if old_pid != os.getpid():
+                os.kill(old_pid, signal.SIGTERM)
+                time.sleep(0.3)
+        except Exception:
+            pass
+    with open(pid_file, "w") as pf:
+        pf.write(str(os.getpid()))
+    print("[3/3] Executor Mobile conectado em http://127.0.0.1:" + str(PORT), flush=True)
+    print("Volte para o app TnTxk Launcher e clique em Jogar!", flush=True)
+    MobileHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+PYEOF
+
+# Launcher: ${origin}
+exec python3 "$ROOT_DIR/bridge.py"
+`;
+    res.setHeader('Content-Type', 'text/x-shellscript; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="TnTxk-Mobile-Executor.sh"');
+    res.send(script);
+  });
+
+  // Built-in pure Node ZIP builder (no external zip library needed)
+  function computeCrc32(buf: Buffer): number {
+    let crc = 0xffffffff;
+    for (let i = 0; i < buf.length; i++) {
+      crc ^= buf[i];
+      for (let j = 0; j < 8; j++) {
+        crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+      }
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+
+  function createZipBuffer(entries: Array<{ name: string; data: Buffer }>): Buffer {
+    const localParts: Buffer[] = [];
+    const centralParts: Buffer[] = [];
+    let offset = 0;
+
+    for (const entry of entries) {
+      const nameBuf = Buffer.from(entry.name.replace(/\\/g, '/'), 'utf8');
+      const raw = entry.data;
+      const compressed = zlib.deflateRawSync(raw);
+      const crc = computeCrc32(raw);
+
+      const localHeader = Buffer.alloc(30);
+      localHeader.writeUInt32LE(0x04034b50, 0);
+      localHeader.writeUInt16LE(20, 4);
+      localHeader.writeUInt16LE(0x0800, 6); // UTF-8
+      localHeader.writeUInt16LE(8, 8); // deflate
+      localHeader.writeUInt16LE(0, 10);
+      localHeader.writeUInt16LE(0, 12);
+      localHeader.writeUInt32LE(crc, 14);
+      localHeader.writeUInt32LE(compressed.length, 18);
+      localHeader.writeUInt32LE(raw.length, 22);
+      localHeader.writeUInt16LE(nameBuf.length, 26);
+      localHeader.writeUInt16LE(0, 28);
+
+      localParts.push(localHeader, nameBuf, compressed);
+
+      const centralHeader = Buffer.alloc(46);
+      centralHeader.writeUInt32LE(0x02014b50, 0);
+      centralHeader.writeUInt16LE(20, 4);
+      centralHeader.writeUInt16LE(20, 6);
+      centralHeader.writeUInt16LE(0x0800, 8);
+      centralHeader.writeUInt16LE(8, 10);
+      centralHeader.writeUInt16LE(0, 12);
+      centralHeader.writeUInt16LE(0, 14);
+      centralHeader.writeUInt32LE(crc, 16);
+      centralHeader.writeUInt32LE(compressed.length, 20);
+      centralHeader.writeUInt32LE(raw.length, 24);
+      centralHeader.writeUInt16LE(nameBuf.length, 28);
+      centralHeader.writeUInt16LE(0, 30);
+      centralHeader.writeUInt16LE(0, 32);
+      centralHeader.writeUInt16LE(0, 34);
+      centralHeader.writeUInt16LE(0, 36);
+      centralHeader.writeUInt32LE(0, 38);
+      centralHeader.writeUInt32LE(offset, 42);
+
+      centralParts.push(centralHeader, nameBuf);
+      offset += localHeader.length + nameBuf.length + compressed.length;
+    }
+
+    const centralSize = centralParts.reduce((s, b) => s + b.length, 0);
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);
+    eocd.writeUInt16LE(0, 4);
+    eocd.writeUInt16LE(0, 6);
+    eocd.writeUInt16LE(entries.length, 8);
+    eocd.writeUInt16LE(entries.length, 10);
+    eocd.writeUInt32LE(centralSize, 12);
+    eocd.writeUInt32LE(offset, 16);
+    eocd.writeUInt16LE(0, 20);
+
+    return Buffer.concat([...localParts, ...centralParts, eocd]);
+  }
+
+  app.get('/api/mobile/prepare', async (req, res) => {
+    const mcVersion = String(req.query.mcVersion || '1.21.4').trim();
+    const loader = String(req.query.loader || 'fabric').toLowerCase();
+    const loaderVersion = String(req.query.loaderVersion || '').trim();
+    const modsRaw = String(req.query.mods || '').trim();
+    const modSlugs = modsRaw
+      ? modsRaw
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .slice(0, 24)
+      : [];
+
+    let clientSizeMb = 26.4;
+    let librariesCount = 54;
+    let assetsCount = 920;
+    let javaVersion = 21;
+    let resolvedLoaderVersion = loaderVersion;
+    let mojangFound = false;
+
+    try {
+      const mResp = await fetch('https://launchermeta.mojang.com/mc/game/version_manifest_v2.json', {
+        signal: AbortSignal.timeout(4500),
+      });
+      if (mResp.ok) {
+        const manifest = await mResp.json();
+        const entry = Array.isArray(manifest?.versions)
+          ? manifest.versions.find((v: { id: string }) => v.id === mcVersion) || manifest.versions[0]
+          : null;
+        if (entry?.url) {
+          const vResp = await fetch(entry.url, { signal: AbortSignal.timeout(4500) });
+          if (vResp.ok) {
+            const vJson = await vResp.json();
+            mojangFound = entry.id === mcVersion;
+            const cSize = Number(vJson?.downloads?.client?.size || 0);
+            if (cSize > 0) clientSizeMb = Math.round((cSize / (1024 * 1024)) * 10) / 10;
+            if (Array.isArray(vJson?.libraries)) librariesCount = vJson.libraries.length;
+            if (Number(vJson?.javaVersion?.majorVersion) > 0) {
+              javaVersion = Number(vJson.javaVersion.majorVersion);
+            }
+            const totalAssetBytes = Number(vJson?.assetIndex?.totalSize || 0);
+            if (totalAssetBytes > 0) {
+              assetsCount = Math.max(400, Math.round(totalAssetBytes / 180000));
+            }
+          }
+        }
+      }
+    } catch {
+      // keep safe estimated metrics on network blip
+    }
+
+    if (loader === 'fabric') {
+      try {
+        const fResp = await fetch(
+          `https://meta.fabricmc.net/v2/versions/loader/${encodeURIComponent(mcVersion)}`,
+          { signal: AbortSignal.timeout(3500) }
+        );
+        if (fResp.ok) {
+          const fList = await fResp.json();
+          if (Array.isArray(fList) && fList[0]?.loader?.version) {
+            if (!resolvedLoaderVersion || resolvedLoaderVersion === 'Estável' || resolvedLoaderVersion === 'Oficial') {
+              resolvedLoaderVersion = String(fList[0].loader.version);
+            }
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    const resolvedMods: Array<{
+      slug: string;
+      fileName: string;
+      url: string;
+      size: number;
+      sha1: string;
+      sha512: string;
+    }> = [];
+
+    await Promise.all(
+      modSlugs.map(async (slug) => {
+        try {
+          const u = `https://api.modrinth.com/v2/project/${encodeURIComponent(slug)}/version?game_versions=${encodeURIComponent(JSON.stringify([mcVersion]))}`;
+          let resp = await fetch(u, {
+            headers: { 'User-Agent': 'TnTxkLauncher/1.0' },
+            signal: AbortSignal.timeout(3500),
+          });
+          let list = resp.ok ? await resp.json() : [];
+          if (!Array.isArray(list) || list.length === 0) {
+            resp = await fetch(
+              `https://api.modrinth.com/v2/project/${encodeURIComponent(slug)}/version`,
+              {
+                headers: { 'User-Agent': 'TnTxkLauncher/1.0' },
+                signal: AbortSignal.timeout(3500),
+              }
+            );
+            list = resp.ok ? await resp.json() : [];
+          }
+          const primaryFile = list?.[0]?.files?.[0];
+          if (primaryFile?.url && primaryFile?.filename) {
+            resolvedMods.push({
+              slug,
+              fileName: String(primaryFile.filename),
+              url: String(primaryFile.url),
+              size: Number(primaryFile.size || 0),
+              sha1: String(primaryFile.hashes?.sha1 || ''),
+              sha512: String(primaryFile.hashes?.sha512 || ''),
+            });
+          }
+        } catch {
+          // ignore individual mod timeout
+        }
+      })
+    );
+
+    return res.json({
+      ok: true,
+      mcVersion,
+      mojangFound,
+      loader,
+      loaderVersion: resolvedLoaderVersion || 'Oficial',
+      javaVersion,
+      clientSizeMb,
+      librariesCount,
+      assetsCount,
+      modsCount: resolvedMods.length,
+      resolvedMods,
+      preparedAt: Date.now(),
+    });
+  });
+
+  app.post('/api/mobile/export-mrpack', async (req, res) => {
+    const body = req.body || {};
+    const instanceName = String(body.instanceName || 'TnTxk Mobile').trim();
+    const mcVersion = String(body.mcVersion || '1.21.4').trim();
+    const loader = String(body.loader || 'fabric').toLowerCase();
+    const loaderVersion = String(body.loaderVersion || '0.16.10').trim();
+    const perfProfile = body.perfProfile === 'equilibrado' ? 'equilibrado' : 'ultra_leve';
+    const mods = Array.isArray(body.mods) ? body.mods : [];
+    const skinBase64 = typeof body.skinBase64 === 'string' ? body.skinBase64 : '';
+
+    const files: Array<{
+      path: string;
+      hashes: Record<string, string>;
+      downloads: string[];
+      fileSize: number;
+    }> = [];
+
+    await Promise.all(
+      mods.slice(0, 24).map(async (m: { slug?: string; kind?: string }) => {
+        const slug = String(m?.slug || '').trim();
+        if (!slug) return;
+        const kind = String(m?.kind || 'mod');
+        const folder =
+          kind === 'shader'
+            ? 'shaderpacks'
+            : kind === 'resourcepack'
+            ? 'resourcepacks'
+            : kind === 'datapack'
+            ? 'datapacks'
+            : 'mods';
+        try {
+          let resp = await fetch(
+            `https://api.modrinth.com/v2/project/${encodeURIComponent(slug)}/version?game_versions=${encodeURIComponent(JSON.stringify([mcVersion]))}`,
+            { headers: { 'User-Agent': 'TnTxkLauncher/1.0' }, signal: AbortSignal.timeout(3500) }
+          );
+          let list = resp.ok ? await resp.json() : [];
+          if (!Array.isArray(list) || list.length === 0) {
+            resp = await fetch(
+              `https://api.modrinth.com/v2/project/${encodeURIComponent(slug)}/version`,
+              { headers: { 'User-Agent': 'TnTxkLauncher/1.0' }, signal: AbortSignal.timeout(3500) }
+            );
+            list = resp.ok ? await resp.json() : [];
+          }
+          const f0 = list?.[0]?.files?.[0];
+          if (f0?.url && f0?.filename) {
+            files.push({
+              path: `${folder}/${f0.filename}`,
+              hashes: {
+                ...(f0.hashes?.sha1 ? { sha1: String(f0.hashes.sha1) } : {}),
+                ...(f0.hashes?.sha512 ? { sha512: String(f0.hashes.sha512) } : {}),
+              },
+              downloads: [String(f0.url)],
+              fileSize: Number(f0.size || 0),
+            });
+          }
+        } catch {
+          // skip failed mod
+        }
+      })
+    );
+
+    const dependencies: Record<string, string> = { minecraft: mcVersion };
+    if (loader === 'fabric' && loaderVersion && loaderVersion !== 'Oficial') {
+      dependencies['fabric-loader'] = loaderVersion;
+    } else if (loader === 'neoforge' && loaderVersion) {
+      dependencies.neoforge = loaderVersion;
+    } else if (loader === 'forge' && loaderVersion) {
+      dependencies.forge = loaderVersion;
+    }
+
+    const mrIndex = {
+      formatVersion: 1,
+      game: 'minecraft',
+      versionId: `${mcVersion}-tntxk-mobile`,
+      name: `${instanceName} (TnTxk Mobile)`,
+      summary: 'Pacote otimizado para Celular pelo TnTxk Launcher (Criador: luigifgiko)',
+      dependencies,
+      files,
+    };
+
+    const renderDist = perfProfile === 'ultra_leve' ? 4 : 6;
+    const simDist = perfProfile === 'ultra_leve' ? 3 : 4;
+    const maxFps = perfProfile === 'ultra_leve' ? 45 : 60;
+    const optionsTxt = [
+      `renderDistance:${renderDist}`,
+      `simulationDistance:${simDist}`,
+      'entityDistanceScaling:0.75',
+      `maxFps:${maxFps}`,
+      'enableVsync:false',
+      'fancyGraphics:false',
+      'ao:0',
+      'particles:2',
+      'renderClouds:false',
+      'entityShadows:false',
+      'mipmapLevels:0',
+      'biomeBlendRadius:1',
+      'guiScale:3',
+      'lang:pt_br',
+      skinBase64 ? 'resourcePacks:["vanilla","file/tntxk_skin_pack.zip"]' : 'resourcePacks:["vanilla"]',
+    ].join('\n');
+
+    const zipEntries: Array<{ name: string; data: Buffer }> = [
+      { name: 'modrinth.index.json', data: Buffer.from(JSON.stringify(mrIndex, null, 2), 'utf8') },
+      { name: 'overrides/options.txt', data: Buffer.from(optionsTxt, 'utf8') },
+    ];
+
+    if (skinBase64) {
+      try {
+        const skinBytes = Buffer.from(skinBase64, 'base64');
+        const skinZip = createZipBuffer([
+          {
+            name: 'pack.mcmeta',
+            data: Buffer.from(
+              JSON.stringify({ pack: { pack_format: 34, description: 'TnTxk Skin Mobile' } }),
+              'utf8'
+            ),
+          },
+          { name: 'assets/minecraft/textures/entity/steve.png', data: skinBytes },
+          { name: 'assets/minecraft/textures/entity/alex.png', data: skinBytes },
+          { name: 'assets/minecraft/textures/entity/player/wide/steve.png', data: skinBytes },
+          { name: 'assets/minecraft/textures/entity/player/slim/alex.png', data: skinBytes },
+        ]);
+        zipEntries.push({ name: 'overrides/resourcepacks/tntxk_skin_pack.zip', data: skinZip });
+      } catch {
+        // ignore invalid base64
+      }
+    }
+
+    const mrpackBuf = createZipBuffer(zipEntries);
+    const safeSlug =
+      instanceName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'tntxk-mobile';
+    res.setHeader('Content-Type', 'application/x-modrinth-modpack+zip');
+    res.setHeader('Content-Disposition', `attachment; filename="TnTxk-${safeSlug}.mrpack"`);
+    res.send(mrpackBuf);
+  });
+
+  app.get('/api/sklauncher/scan', (_req, res) => {
+    if (process.platform !== 'win32') {
+      return res.json({
+        ok: true,
+        found: false,
+        hasSklauncher: false,
+        isRemoteHost: true,
+        items: [],
+      });
+    }
+    return res.json(scanSklauncherOnDisk());
+  });
+
+  const windowsLaunchJobs = new Map<
+    string,
+    {
+      pid?: number;
+      lines: string[];
+      partial: string;
+      status: 'running' | 'exited';
+      exitCode: number | null;
+    }
+  >();
+
+  app.post('/api/windows/execute-ps', (req, res) => {
+    if (process.platform !== 'win32') {
+      return res.status(400).json({
+        error: 'Este servidor está rodando na nuvem (Linux). Baixe o TnTxk-Executor.bat para rodar no seu Windows.',
+      });
+    }
+
+    const { scriptName, scriptContent } = req.body || {};
+    if (typeof scriptName !== 'string' || typeof scriptContent !== 'string') {
+      return res.status(400).json({ error: 'Parâmetros inválidos.' });
+    }
+
+    const safeName = scriptName.replace(/[^a-zA-Z0-9_-]/g, '') || 'tntxk-launch';
+    const scriptsDir = path.join(getWindowsTntxkRoot(), 'scripts');
+    fs.mkdirSync(scriptsDir, { recursive: true });
+    const scriptPath = path.join(scriptsDir, `${safeName}.ps1`);
+    fs.writeFileSync(scriptPath, `\uFEFF${scriptContent}`, 'utf8');
+
+    const jobId = `${Date.now()}-${Math.floor(Math.random() * 900 + 100)}`;
+    const job = {
+      pid: undefined as number | undefined,
+      lines: [] as string[],
+      partial: '',
+      status: 'running' as 'running' | 'exited',
+      exitCode: null as number | null,
+    };
+    windowsLaunchJobs.set(jobId, job);
+
+    const pushChunk = (chunk: Buffer | string) => {
+      const text = job.partial + chunk.toString('utf8');
+      const parts = text.split(/\r?\n/);
+      job.partial = parts.pop() ?? '';
+      for (const p of parts) {
+        if (p.trim() !== '') {
+          job.lines.push(p);
+          if (job.lines.length > 2500) job.lines.shift();
+        }
+      }
+    };
+
+    const child = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', scriptPath],
+      {
+        detached: false,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+        env: { ...process.env, TNTXK_EMBEDDED: '1' },
+      }
+    );
+    job.pid = child.pid;
+    child.stdout?.on('data', pushChunk);
+    child.stderr?.on('data', pushChunk);
+    child.on('close', (code) => {
+      if (job.partial.trim() !== '') {
+        job.lines.push(job.partial.trim());
+        job.partial = '';
+      }
+      job.status = 'exited';
+      job.exitCode = typeof code === 'number' ? code : 0;
+    });
+    child.on('error', (err) => {
+      job.lines.push(`[ERRO TNTXK] ${err.message}`);
+      job.status = 'exited';
+      job.exitCode = 1;
+    });
+
+    return res.json({ ok: true, jobId, scriptPath, hidden: true });
+  });
+
+  app.get('/api/windows/logs', (req, res) => {
+    const jobId = String(req.query.jobId || '');
+    const since = Math.max(0, Number(req.query.since || 0) || 0);
+    const job = windowsLaunchJobs.get(jobId);
+    if (!job) {
+      return res.status(404).json({ ok: false, error: 'Job não encontrado' });
+    }
+    return res.json({
+      ok: true,
+      status: job.status,
+      exitCode: job.exitCode,
+      totalLines: job.lines.length,
+      lines: job.lines.slice(since),
+    });
+  });
+
+  app.post('/api/windows/stop', (req, res) => {
+    const jobId = String(req.body?.jobId || '');
+    const job = windowsLaunchJobs.get(jobId);
+    if (job && job.pid && job.status === 'running') {
+      try {
+        if (process.platform === 'win32') {
+          spawn('taskkill.exe', ['/PID', String(job.pid), '/T', '/F'], {
+            windowsHide: true,
+            stdio: 'ignore',
+          });
+        } else {
+          process.kill(job.pid, 'SIGTERM');
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return res.json({ ok: true });
+  });
+
+  app.get('/api/versions', async (_req, res) => {
+    const now = Date.now();
+    if (cachedVersions && now - cachedVersions.fetchedAt < 1000 * 60 * 30) {
+      return res.json(cachedVersions);
+    }
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4500);
+      const response = await fetch('https://launchermeta.mojang.com/mc/game/version_manifest_v2.json', {
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      const versions: MojangVersion[] = Array.isArray(data.versions)
+        ? data.versions.map((v: MojangVersion) => ({
+            id: v.id,
+            type: v.type,
+            releaseTime: v.releaseTime,
+          }))
+        : FALLBACK_VERSIONS;
+      cachedVersions = {
+        latest: data.latest ?? { release: '1.21.5', snapshot: '25w10a' },
+        versions,
+        source: 'mojang',
+        fetchedAt: now,
+      };
+      return res.json(cachedVersions);
+    } catch {
+      const fallback: CachedVersions = {
+        latest: { release: '1.21.5', snapshot: '25w10a' },
+        versions: FALLBACK_VERSIONS,
+        source: 'fallback',
+        fetchedAt: now,
+      };
+      return res.json(fallback);
+    }
+  });
+
+  app.get('/api/loaders', async (req, res) => {
+    const mcVersion = String(req.query.mcVersion || '1.21.4').trim();
+    const loader = String(req.query.loader || 'fabric').toLowerCase();
+
+    if (loader === 'vanilla') {
+      return res.json({ supported: true, versions: ['Oficial'] });
+    }
+
+    if (loader === 'fabric') {
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 4000);
+        const resp = await fetch(`https://meta.fabricmc.net/v2/versions/loader/${encodeURIComponent(mcVersion)}`, {
+          signal: controller.signal,
+        });
+        clearTimeout(timeout);
+        if (resp.status === 400 || resp.status === 404) {
+          return res.json({
+            supported: false,
+            versions: [],
+            reason: `O Fabric não suporta a versão ${mcVersion} (Fabric funciona a partir da 1.14).`,
+          });
+        }
+        if (resp.ok) {
+          const data = await resp.json();
+          if (Array.isArray(data) && data.length > 0) {
+            const list = data.slice(0, 12).map((entry: { loader?: { version?: string } }) => entry.loader?.version).filter(Boolean);
+            if (list.length > 0) {
+              return res.json({ supported: true, versions: list });
+            }
+          }
+          return res.json({
+            supported: false,
+            versions: [],
+            reason: `O Fabric não possui builds para a versão ${mcVersion}.`,
+          });
+        }
+      } catch {
+        // fallback below on network failure only
+      }
+      return res.json({ supported: true, versions: ['0.20.1', '0.16.10', '0.16.9', '0.15.11'] });
+    }
+
+    if (loader === 'neoforge') {
+      const parts = mcVersion.split('.');
+      const major = parseInt(parts[0] || '1', 10);
+      const minor = parseInt(parts[1] || '0', 10);
+      const patch = parts[2] || '0';
+      if (major === 1 && (minor < 20 || (minor === 20 && parseInt(patch, 10) < 2))) {
+        return res.json({
+          supported: false,
+          versions: [],
+          reason: `O NeoForge oficial funciona a partir da 1.20.2 (para ${mcVersion}, use Fabric ou Forge).`,
+        });
+      }
+      try {
+        const allNeo = await getRealNeoForgeVersions();
+        const prefix = major >= 26 ? `${mcVersion}.` : `${minor}.${patch}.`;
+        const matched = allNeo.filter((v) => v.startsWith(prefix)).reverse();
+        if (matched.length > 0) {
+          return res.json({ supported: true, versions: matched.slice(0, 15) });
+        }
+        return res.json({
+          supported: false,
+          versions: [],
+          reason: `O NeoForge não possui builds publicadas para o Minecraft ${mcVersion}.`,
+        });
+      } catch {
+        return res.json({
+          supported: false,
+          versions: [],
+          reason: `Não foi possível consultar o repositório do NeoForge para ${mcVersion}.`,
+        });
+      }
+    }
+
+    if (loader === 'forge') {
+      const parts = mcVersion.split('.');
+      const major = parseInt(parts[0] || '1', 10);
+      const minor = parseInt(parts[1] || '20', 10);
+      const patch = parseInt(parts[2] || '0', 10);
+      if (major === 1 && (minor < 5 || (minor === 5 && patch < 2))) {
+        return res.json({
+          supported: false,
+          versions: [],
+          reason: `O instalador automático do Forge existe a partir da 1.5.2 (${mcVersion} não é suportada).`,
+        });
+      }
+      try {
+        const fData = await getRealForgeData();
+        const matchingCoords = fData.allCoords.filter((c) => c.startsWith(`${mcVersion}-`));
+        const rec = fData.promos[`${mcVersion}-recommended`];
+        const lat = fData.promos[`${mcVersion}-latest`];
+        const ordered: string[] = [];
+        const addVersion = (ver?: string) => {
+          if (!ver) return;
+          const clean = ver.startsWith(`${mcVersion}-`) ? ver.slice(mcVersion.length + 1) : ver;
+          if (clean && !ordered.includes(clean)) ordered.push(clean);
+        };
+        addVersion(rec);
+        addVersion(lat);
+        for (let i = matchingCoords.length - 1; i >= 0 && ordered.length < 15; i--) {
+          addVersion(matchingCoords[i]);
+        }
+        if (ordered.length > 0) {
+          return res.json({ supported: true, versions: ordered });
+        }
+        return res.json({
+          supported: false,
+          versions: [],
+          reason: `O Forge não possui builds para o Minecraft ${mcVersion} (tente Fabric ou Vanilla).`,
+        });
+      } catch {
+        return res.json({
+          supported: false,
+          versions: [],
+          reason: `Não foi possível consultar os builds do Forge para ${mcVersion}.`,
+        });
+      }
+    }
+
+    return res.json({ supported: true, versions: ['Estável'] });
+  });
+
+  interface CurseForgeSeed {
+    section: 'mc-mods' | 'modpacks' | 'texture-packs' | 'shaders' | 'data-packs';
+    slug: string;
+    kind: 'mod' | 'modpack' | 'resourcepack' | 'shader' | 'datapack';
+    name: string;
+    summary: string;
+    author: string;
+    downloads: number;
+    loaders: string[];
+    categories: string[];
+    recommended?: boolean;
+  }
+
+  const CURSEFORGE_SEEDS: CurseForgeSeed[] = [
+    // CurseForge Modpacks
+    {
+      section: 'modpacks',
+      slug: 'rlcraft',
+      kind: 'modpack',
+      name: 'RLCraft',
+      summary: 'Sobrevivência extrema com dragões, masmorras, magia e progressão RPG no Forge.',
+      author: 'Shivaxi',
+      downloads: 30_800_000,
+      loaders: ['forge'],
+      categories: ['adventure', 'magic', 'cursed'],
+      recommended: true,
+    },
+    {
+      section: 'modpacks',
+      slug: 'all-the-mods-10',
+      kind: 'modpack',
+      name: 'All the Mods 10 (ATM10)',
+      summary: 'O maior modpack moderno de tecnologia, magia e exploração para NeoForge.',
+      author: 'ATMTeam',
+      downloads: 8_400_000,
+      loaders: ['neoforge'],
+      categories: ['technology', 'magic', 'adventure'],
+      recommended: true,
+    },
+    {
+      section: 'modpacks',
+      slug: 'better-mc-forge-bmc4',
+      kind: 'modpack',
+      name: 'Better MC [FORGE]',
+      summary: 'Expansão definitiva do Minecraft com novos chefões, dimensões e biomas.',
+      author: 'LunaPixelStudios',
+      downloads: 18_500_000,
+      loaders: ['forge', 'neoforge'],
+      categories: ['adventure'],
+      recommended: true,
+    },
+    {
+      section: 'modpacks',
+      slug: 'dawncraft',
+      kind: 'modpack',
+      name: 'DawnCraft - Echoes of Legends',
+      summary: 'RPG de ação com missões, combate estilo soulslike e chefões únicos.',
+      author: 'bstylia14',
+      downloads: 9_600_000,
+      loaders: ['forge'],
+      categories: ['adventure', 'magic'],
+    },
+    {
+      section: 'modpacks',
+      slug: 'the-pixelmon-modpack',
+      kind: 'modpack',
+      name: 'The Pixelmon Modpack',
+      summary: 'Capture, treine e batalhe com criaturas em um mundo completo com ginásios.',
+      author: 'PixelmonMod',
+      downloads: 14_200_000,
+      loaders: ['forge'],
+      categories: ['adventure', 'mobs'],
+      recommended: true,
+    },
+    {
+      section: 'modpacks',
+      slug: 'prominence-2-rpg',
+      kind: 'modpack',
+      name: 'Prominence II: Hasturian Era',
+      summary: 'Modpack RPG com árvores de talentos, magias e chefões épicos no Fabric.',
+      author: 'LunaPixelStudios',
+      downloads: 6_200_000,
+      loaders: ['fabric'],
+      categories: ['adventure', 'magic'],
+    },
+    {
+      section: 'modpacks',
+      slug: 'skyfactory-4',
+      kind: 'modpack',
+      name: 'SkyFactory 4',
+      summary: 'Comece em uma ilha no céu com automação completa, árvores de recursos e tech.',
+      author: 'Darkosto',
+      downloads: 11_900_000,
+      loaders: ['forge'],
+      categories: ['technology'],
+    },
+    // CurseForge Mods
+    {
+      section: 'mc-mods',
+      slug: 'jei',
+      kind: 'mod',
+      name: 'Just Enough Items (JEI)',
+      summary: 'Veja receitas, usos e itens de todos os mods instalados direto no inventário.',
+      author: 'mezz',
+      downloads: 295_000_000,
+      loaders: ['forge', 'neoforge', 'fabric'],
+      categories: ['utility'],
+      recommended: true,
+    },
+    {
+      section: 'mc-mods',
+      slug: 'geckolib',
+      kind: 'mod',
+      name: 'GeckoLib',
+      summary: 'Biblioteca de animação 3D para entidades, blocos, itens, armaduras e chefões.',
+      author: 'Gecko',
+      downloads: 142_000_000,
+      loaders: ['forge', 'neoforge', 'fabric', 'quilt'],
+      categories: ['utility', 'mobs'],
+      recommended: true,
+    },
+    {
+      section: 'mc-mods',
+      slug: 'modernfix',
+      kind: 'mod',
+      name: 'ModernFix',
+      summary: 'Mod all-in-one que melhora FPS, reduz uso de memória RAM e corrige bugs.',
+      author: 'embeddedt',
+      downloads: 87_600_000,
+      loaders: ['forge', 'neoforge', 'fabric'],
+      categories: ['optimization'],
+      recommended: true,
+    },
+    {
+      section: 'mc-mods',
+      slug: 'jade',
+      kind: 'mod',
+      name: 'Jade 🔍',
+      summary: 'Mostra informações detalhadas do bloco, baú ou mob que você está olhando.',
+      author: 'Snownee',
+      downloads: 77_200_000,
+      loaders: ['forge', 'neoforge', 'fabric'],
+      categories: ['utility'],
+      recommended: true,
+    },
+    {
+      section: 'mc-mods',
+      slug: 'create',
+      kind: 'mod',
+      name: 'Create',
+      summary: 'Engrenagens, trens, moinhos, esteiras e engenharia cinética avançada.',
+      author: 'simibubi',
+      downloads: 122_000_000,
+      loaders: ['forge', 'neoforge', 'fabric'],
+      categories: ['technology', 'decoration'],
+      recommended: true,
+    },
+    {
+      section: 'mc-mods',
+      slug: 'biomes-o-plenty',
+      kind: 'mod',
+      name: "Biomes O' Plenty",
+      summary: 'Adiciona dezenas de biomas novos, plantas, madeiras e paisagens ao mundo.',
+      author: 'Forstride',
+      downloads: 148_000_000,
+      loaders: ['forge', 'neoforge', 'fabric'],
+      categories: ['adventure', 'decoration'],
+      recommended: true,
+    },
+    {
+      section: 'mc-mods',
+      slug: 'alexs-mobs',
+      kind: 'mod',
+      name: "Alex's Mobs",
+      summary: 'Mais de 80 criaturas detalhadas com comportamentos e itens exclusivos.',
+      author: 'sbom_xela',
+      downloads: 89_000_000,
+      loaders: ['forge', 'neoforge'],
+      categories: ['adventure', 'mobs'],
+      recommended: true,
+    },
+    {
+      section: 'mc-mods',
+      slug: 'mouse-tweaks',
+      kind: 'mod',
+      name: 'Mouse Tweaks',
+      summary: 'Melhora arrasto, divisão de itens e atalhos com o mouse nos inventários.',
+      author: 'YaLTeR',
+      downloads: 190_000_000,
+      loaders: ['forge', 'neoforge', 'fabric'],
+      categories: ['utility'],
+    },
+    {
+      section: 'mc-mods',
+      slug: 'curios',
+      kind: 'mod',
+      name: 'Curios API',
+      summary: 'Slots extras flexíveis de acessórios, anéis, amuletos e mochilas.',
+      author: 'TheIllusiveC4',
+      downloads: 165_000_000,
+      loaders: ['forge', 'neoforge'],
+      categories: ['utility'],
+    },
+    {
+      section: 'mc-mods',
+      slug: 'appleskin',
+      kind: 'mod',
+      name: 'AppleSkin',
+      summary: 'Mostra saturação, exaustão e recuperação exata de cada comida no HUD.',
+      author: 'squeek502',
+      downloads: 158_000_000,
+      loaders: ['forge', 'neoforge', 'fabric'],
+      categories: ['utility'],
+    },
+    {
+      section: 'mc-mods',
+      slug: 'the-twilight-forest',
+      kind: 'mod',
+      name: 'The Twilight Forest',
+      summary: 'Dimensão clássica de fantasia cheia de labirintos, castelos e chefões.',
+      author: 'Benimatic',
+      downloads: 112_000_000,
+      loaders: ['forge', 'neoforge'],
+      categories: ['adventure', 'magic', 'mobs'],
+    },
+    {
+      section: 'mc-mods',
+      slug: 'irons-spells-n-spellbooks',
+      kind: 'mod',
+      name: "Iron's Spells 'n Spellbooks",
+      summary: 'Sistema completo de grimórios, varinhas, feitiços e torres de magos.',
+      author: 'iron431',
+      downloads: 34_000_000,
+      loaders: ['forge', 'neoforge'],
+      categories: ['magic', 'adventure'],
+    },
+    {
+      section: 'mc-mods',
+      slug: 'sophisticated-backpacks',
+      kind: 'mod',
+      name: 'Sophisticated Backpacks',
+      summary: 'Mochilas expansíveis com upgrades de ímã, fornalha e mesa de trabalho.',
+      author: 'P3pp3rF1y',
+      downloads: 94_000_000,
+      loaders: ['forge', 'neoforge', 'fabric'],
+      categories: ['utility'],
+    },
+    {
+      section: 'mc-mods',
+      slug: 'applied-energistics-2',
+      kind: 'mod',
+      name: 'Applied Energistics 2',
+      summary: 'Armazenamento digital em rede ME e autocrafting para bases gigantes.',
+      author: 'Technici4n',
+      downloads: 118_000_000,
+      loaders: ['forge', 'neoforge', 'fabric'],
+      categories: ['technology'],
+    },
+    {
+      section: 'mc-mods',
+      slug: 'ice-and-fire-dragons',
+      kind: 'mod',
+      name: 'Ice and Fire: Dragons',
+      summary: 'Dragões de fogo, gelo e raio, hipogrifos e equipamentos lendários.',
+      author: 'sbom_xela',
+      downloads: 78_000_000,
+      loaders: ['forge'],
+      categories: ['adventure', 'magic', 'mobs'],
+    },
+    {
+      section: 'mc-mods',
+      slug: 'mekanism',
+      kind: 'mod',
+      name: 'Mekanism',
+      summary: 'Máquinas industriais de alta tecnologia, jatos, reatores e armadura MekaSuit.',
+      author: 'bradyaidanc',
+      downloads: 103_000_000,
+      loaders: ['forge', 'neoforge'],
+      categories: ['technology'],
+    },
+    {
+      section: 'mc-mods',
+      slug: 'waystones',
+      kind: 'mod',
+      name: 'Waystones',
+      summary: 'Obeliscos de teleporte pelo mapa para viajar rápido com amigos.',
+      author: 'BlayTheNinth',
+      downloads: 121_000_000,
+      loaders: ['forge', 'neoforge', 'fabric'],
+      categories: ['utility', 'adventure'],
+    },
+    // CurseForge Resource Packs, Shaders & Data Packs
+    {
+      section: 'texture-packs',
+      slug: 'fresh-animations',
+      kind: 'resourcepack',
+      name: 'Fresh Animations',
+      summary: 'Animações fluidas e expressões faciais vivas para todos os mobs.',
+      author: 'FreshLX',
+      downloads: 24_500_000,
+      loaders: ['vanilla', 'fabric', 'forge', 'neoforge'],
+      categories: ['utility', 'mobs'],
+      recommended: true,
+    },
+    {
+      section: 'texture-packs',
+      slug: 'bare-bones-texture-pack',
+      kind: 'resourcepack',
+      name: 'Bare Bones Texture Pack',
+      summary: 'Visual limpo e vibrante inspirado nos trailers oficiais do Minecraft.',
+      author: 'RobotPantaloons',
+      downloads: 19_200_000,
+      loaders: ['vanilla', 'fabric', 'forge', 'neoforge'],
+      categories: ['utility', 'decoration'],
+    },
+    {
+      section: 'texture-packs',
+      slug: 'stay-true',
+      kind: 'resourcepack',
+      name: 'Stay True',
+      summary: 'Variações detalhadas de folhagens, pedras e biomas mantendo o estilo Vanilla.',
+      author: 'haimcy',
+      downloads: 22_000_000,
+      loaders: ['vanilla', 'fabric', 'forge', 'neoforge'],
+      categories: ['adventure', 'decoration'],
+    },
+    {
+      section: 'shaders',
+      slug: 'complementary-reimagined',
+      kind: 'shader',
+      name: 'Complementary Shaders - Reimagined',
+      summary: 'Iluminação cinematográfica, nuvens volumétricas e reflexos sem pesar no FPS.',
+      author: 'EminGT',
+      downloads: 32_100_000,
+      loaders: ['vanilla', 'fabric', 'forge', 'neoforge'],
+      categories: ['optimization'],
+      recommended: true,
+    },
+    {
+      section: 'shaders',
+      slug: 'bsl-shaders',
+      kind: 'shader',
+      name: 'BSL Shaders',
+      summary: 'Cores quentes, sombras suaves e água realista clássica para qualquer PC.',
+      author: 'capttatsu',
+      downloads: 54_800_000,
+      loaders: ['vanilla', 'fabric', 'forge', 'neoforge'],
+      categories: ['optimization'],
+      recommended: true,
+    },
+    {
+      section: 'data-packs',
+      slug: 'terralith',
+      kind: 'datapack',
+      name: 'Terralith',
+      summary: 'Mais de 95 biomas novos no Overworld usando geração 100% vanilla.',
+      author: 'StardustLabs',
+      downloads: 14_500_000,
+      loaders: ['vanilla', 'fabric', 'forge', 'neoforge', 'quilt'],
+      categories: ['adventure', 'decoration'],
+      recommended: true,
+    },
+  ];
+
+  interface CfWidgetEntry {
+    id?: number;
+    title?: string;
+    summary?: string;
+    thumbnail?: string;
+    downloadsTotal?: number;
+    author?: string;
+    projectUrl?: string;
+    fetchedAt: number;
+  }
+
+  interface CatalogSearchItem {
+    id: string;
+    slug: string;
+    name: string;
+    summary: string;
+    author: string;
+    downloads: number;
+    categories: string[];
+    fileName: string;
+    supportedLoaders?: string[];
+    kind: 'mod' | 'shader' | 'modpack' | 'resourcepack' | 'datapack';
+    source: 'modrinth' | 'curseforge';
+    iconUrl: string;
+    bannerUrl: string;
+    recommended: boolean;
+    projectUrl: string;
+  }
+
+  const cfWidgetCache = new Map<string, CfWidgetEntry>();
+
+  async function enrichCurseForgeSeed(seed: CurseForgeSeed): Promise<CfWidgetEntry> {
+    const key = `${seed.section}/${seed.slug}`;
+    const cached = cfWidgetCache.get(key);
+    const now = Date.now();
+    if (cached && now - cached.fetchedAt < 1000 * 60 * 30) {
+      return cached;
+    }
+    try {
+      const resp = await fetch(`https://api.cfwidget.com/minecraft/${seed.section}/${seed.slug}`, {
+        headers: { 'User-Agent': 'TnTxkLauncher/1.0' },
+        signal: AbortSignal.timeout(3200),
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        const entry: CfWidgetEntry = {
+          id: typeof data.id === 'number' ? data.id : undefined,
+          title: typeof data.title === 'string' && data.title ? data.title : undefined,
+          summary: typeof data.summary === 'string' && data.summary ? data.summary : undefined,
+          thumbnail: typeof data.thumbnail === 'string' && data.thumbnail ? data.thumbnail : undefined,
+          downloadsTotal:
+            typeof data?.downloads?.total === 'number' ? data.downloads.total : undefined,
+          author:
+            Array.isArray(data?.members) && data.members[0]?.username
+              ? String(data.members[0].username)
+              : undefined,
+          projectUrl: data?.urls?.curseforge || `https://www.curseforge.com/minecraft/${seed.section}/${seed.slug}`,
+          fetchedAt: now,
+        };
+        cfWidgetCache.set(key, entry);
+        return entry;
+      }
+    } catch {
+      // ignore timeout and return cached/seed metadata
+    }
+    const fallback: CfWidgetEntry = { fetchedAt: now };
+    cfWidgetCache.set(key, fallback);
+    return fallback;
+  }
+
+  app.get('/api/mods/search', async (req, res) => {
+    const query = String(req.query.q || '').trim();
+    const loader = String(req.query.loader || 'all').toLowerCase();
+    const mcVersion = String(req.query.version || '').trim();
+    const sourceFilter = String(req.query.source || 'all').toLowerCase();
+    const categoryFilter = String(req.query.category || '').trim().toLowerCase();
+    const sortParam = String(req.query.sort || 'downloads').toLowerCase();
+    const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+    const pageSize = Math.min(42, Math.max(6, parseInt(String(req.query.pageSize || '21'), 10) || 21));
+    const rawType = String(req.query.type || 'mod').toLowerCase();
+    const projectType = (['mod', 'shader', 'modpack', 'resourcepack', 'datapack'].includes(rawType)
+      ? rawType
+      : 'mod') as 'mod' | 'shader' | 'modpack' | 'resourcepack' | 'datapack';
+
+    const ext = projectType === 'mod' ? 'jar' : projectType === 'modpack' ? 'mrpack' : 'zip';
+
+    // Pre-filter CurseForge seeds synchronously so we know exact CF pagination slice before requesting Modrinth
+    const qLower = query.toLowerCase();
+    let matchingSeeds =
+      sourceFilter === 'modrinth'
+        ? []
+        : CURSEFORGE_SEEDS.filter((seed) => {
+            if (seed.kind !== projectType) return false;
+            if (
+              (projectType === 'mod' || projectType === 'modpack') &&
+              loader !== 'all' &&
+              loader !== 'vanilla' &&
+              !seed.loaders.includes(loader)
+            ) {
+              return false;
+            }
+            if (categoryFilter && !seed.categories.includes(categoryFilter)) {
+              return false;
+            }
+            if (
+              qLower &&
+              !seed.name.toLowerCase().includes(qLower) &&
+              !seed.slug.toLowerCase().includes(qLower) &&
+              !seed.summary.toLowerCase().includes(qLower) &&
+              !seed.author.toLowerCase().includes(qLower)
+            ) {
+              return false;
+            }
+            return true;
+          });
+
+    const cfApiKey = process.env.CURSEFORGE_API_KEY;
+    const cfPerPage =
+      sourceFilter === 'curseforge' ? pageSize : sourceFilter === 'modrinth' ? 0 : 6;
+    const cfStart = (page - 1) * cfPerPage;
+    const cfOnThisPage =
+      cfPerPage === 0 ? 0 : Math.max(0, Math.min(cfPerPage, matchingSeeds.length - cfStart));
+    const cfBeforeThisPage = Math.min(matchingSeeds.length, cfStart);
+
+    const mrLimit =
+      sourceFilter === 'curseforge'
+        ? 0
+        : sourceFilter === 'modrinth'
+        ? pageSize
+        : Math.max(0, pageSize - cfOnThisPage);
+    const mrOffset =
+      sourceFilter === 'modrinth'
+        ? (page - 1) * pageSize
+        : Math.max(0, (page - 1) * pageSize - cfBeforeThisPage);
+
+    const fetchModrinth = async (): Promise<{ hits: CatalogSearchItem[]; totalHits: number }> => {
+      if (sourceFilter === 'curseforge' || mrLimit <= 0) return { hits: [], totalHits: 0 };
+      const queryModrinth = async (includeVersion: boolean) => {
+        const facets: string[][] = [[`project_type:${projectType}`]];
+        if ((projectType === 'mod' || projectType === 'modpack') && loader !== 'vanilla' && loader !== 'all') {
+          facets.push([`categories:${loader}`]);
+        }
+        if (categoryFilter) {
+          facets.push([`categories:${categoryFilter}`]);
+        }
+        if (includeVersion && mcVersion) {
+          facets.push([`versions:${mcVersion}`]);
+        }
+        const url = new URL('https://api.modrinth.com/v2/search');
+        if (query) url.searchParams.set('query', query);
+        url.searchParams.set('index', query ? 'relevance' : sortParam === 'name' ? 'newest' : 'downloads');
+        url.searchParams.set('facets', JSON.stringify(facets));
+        url.searchParams.set('limit', String(mrLimit));
+        url.searchParams.set('offset', String(mrOffset));
+
+        const resp = await fetch(url.toString(), {
+          headers: { 'User-Agent': 'TnTxkLauncher/1.0' },
+          signal: AbortSignal.timeout(4500),
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        return resp.json();
+      };
+
+      try {
+        let data = await queryModrinth(true);
+        if ((!data.hits || data.hits.length === 0) && mcVersion && page === 1) {
+          data = await queryModrinth(false);
+        }
+        const mrHits: CatalogSearchItem[] = (data.hits || []).map(
+          (item: {
+            project_id: string;
+            slug: string;
+            title: string;
+            description: string;
+            author: string;
+            downloads: number;
+            categories?: string[];
+            icon_url?: string;
+            featured_gallery?: string;
+            gallery?: string[];
+          }) => {
+            // Only populate bannerUrl when a real wide gallery screenshot exists (keeps square icons unstretched!)
+            const galleryImg =
+              item.featured_gallery ||
+              (Array.isArray(item.gallery) && item.gallery.length > 0 ? item.gallery[0] : '') ||
+              '';
+            return {
+              id: `mr-${item.project_id}`,
+              slug: item.slug,
+              name: item.title,
+              summary: item.description,
+              author: item.author,
+              downloads: item.downloads || 0,
+              categories: item.categories || [],
+              fileName:
+                projectType === 'mod' || projectType === 'modpack'
+                  ? `${item.slug}-${mcVersion || 'latest'}-${loader === 'all' ? 'universal' : loader}.${ext}`
+                  : `${item.slug}-${mcVersion || 'latest'}.${ext}`,
+              kind: projectType,
+              source: 'modrinth' as const,
+              iconUrl: item.icon_url || '',
+              bannerUrl: galleryImg,
+              recommended: (item.downloads || 0) >= 2_500_000,
+              projectUrl: `https://modrinth.com/${projectType}/${item.slug}`,
+            };
+          }
+        );
+        return {
+          hits: mrHits,
+          totalHits: typeof data.total_hits === 'number' ? data.total_hits : mrHits.length,
+        };
+      } catch {
+        return { hits: [], totalHits: 0 };
+      }
+    };
+
+    const fetchCurseForge = async (): Promise<{ hits: CatalogSearchItem[]; totalHits: number }> => {
+      if (sourceFilter === 'modrinth') return { hits: [], totalHits: 0 };
+
+      // Official CurseForge API when key is configured
+      if (cfApiKey) {
+        try {
+          const classMap: Record<string, number> = {
+            mod: 6,
+            modpack: 4471,
+            resourcepack: 12,
+            shader: 6552,
+            datapack: 6945,
+          };
+          const loaderTypeMap: Record<string, number> = { forge: 1, fabric: 4, quilt: 5, neoforge: 6 };
+          const url = new URL('https://api.curseforge.com/v1/mods/search');
+          url.searchParams.set('gameId', '432');
+          url.searchParams.set('classId', String(classMap[projectType] || 6));
+          url.searchParams.set('pageSize', String(cfPerPage || pageSize));
+          url.searchParams.set('index', String((page - 1) * (cfPerPage || pageSize)));
+          url.searchParams.set('sortField', sortParam === 'name' ? '4' : '2');
+          url.searchParams.set('sortOrder', sortParam === 'name' ? 'asc' : 'desc');
+          if (query) url.searchParams.set('searchFilter', query);
+          if (mcVersion) url.searchParams.set('gameVersion', mcVersion);
+          if (loaderTypeMap[loader]) url.searchParams.set('modLoaderType', String(loaderTypeMap[loader]));
+
+          const resp = await fetch(url.toString(), {
+            headers: { 'x-api-key': cfApiKey, Accept: 'application/json' },
+            signal: AbortSignal.timeout(4500),
+          });
+          if (resp.ok) {
+            const json = await resp.json();
+            if (Array.isArray(json?.data) && json.data.length > 0) {
+              const items: CatalogSearchItem[] = json.data.map(
+                (m: {
+                  id: number;
+                  slug: string;
+                  name: string;
+                  summary: string;
+                  downloadCount: number;
+                  authors?: { name: string }[];
+                  logo?: { thumbnailUrl?: string; url?: string };
+                  screenshots?: { url?: string; thumbnailUrl?: string }[];
+                  links?: { websiteUrl?: string };
+                }) => ({
+                  id: `cf-${m.id}`,
+                  slug: m.slug,
+                  name: m.name,
+                  summary: m.summary,
+                  author: m.authors?.[0]?.name || 'CurseForge',
+                  downloads: m.downloadCount || 0,
+                  categories: [],
+                  fileName: `${m.slug}-${mcVersion || 'latest'}.${ext}`,
+                  kind: projectType,
+                  source: 'curseforge' as const,
+                  iconUrl: m.logo?.thumbnailUrl || m.logo?.url || '',
+                  bannerUrl: m.screenshots?.[0]?.url || m.screenshots?.[0]?.thumbnailUrl || '',
+                  recommended: (m.downloadCount || 0) >= 5_000_000,
+                  projectUrl: m.links?.websiteUrl || `https://www.curseforge.com/minecraft/${m.slug}`,
+                })
+              );
+              const total =
+                typeof json?.pagination?.totalCount === 'number'
+                  ? json.pagination.totalCount
+                  : items.length;
+              return { hits: items, totalHits: total };
+            }
+          }
+        } catch {
+          // fall through to public cfwidget enrichment
+        }
+      }
+
+      // Live CurseForge direct lookup by slug if user searched something custom on page 1
+      if (qLower && matchingSeeds.length === 0 && page === 1) {
+        const slugCandidate = qLower
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '');
+        const sectionMap: Record<
+          string,
+          'mc-mods' | 'modpacks' | 'texture-packs' | 'shaders' | 'data-packs'
+        > = {
+          mod: 'mc-mods',
+          modpack: 'modpacks',
+          resourcepack: 'texture-packs',
+          shader: 'shaders',
+          datapack: 'data-packs',
+        };
+        if (slugCandidate) {
+          const live = await enrichCurseForgeSeed({
+            section: sectionMap[projectType],
+            slug: slugCandidate,
+            kind: projectType,
+            name: query,
+            summary: '',
+            author: 'CurseForge',
+            downloads: 0,
+            loaders: [loader],
+            categories: [],
+          });
+          if (live.title) {
+            matchingSeeds = [
+              {
+                section: sectionMap[projectType],
+                slug: slugCandidate,
+                kind: projectType,
+                name: live.title,
+                summary: live.summary || `Projeto CurseForge (${live.title})`,
+                author: live.author || 'CurseForge',
+                downloads: live.downloadsTotal || 150_000,
+                loaders: [loader === 'all' ? 'forge' : loader],
+                categories: [],
+              },
+            ];
+          }
+        }
+      }
+
+      const slice = matchingSeeds.slice(cfStart, cfStart + cfPerPage);
+      const enriched = await Promise.all(
+        slice.map(async (seed) => {
+          const live = await enrichCurseForgeSeed(seed);
+          const thumb = live.thumbnail || '';
+          return {
+            id: `cf-${live.id || seed.slug}`,
+            slug: seed.slug,
+            name: live.title || seed.name,
+            summary: seed.summary || live.summary || '',
+            author: live.author || seed.author,
+            downloads: live.downloadsTotal || seed.downloads,
+            categories: seed.categories,
+            fileName: `${seed.slug}-${mcVersion || 'latest'}-${loader === 'all' ? seed.loaders[0] : loader}.${ext}`,
+            supportedLoaders: seed.loaders,
+            kind: seed.kind,
+            source: 'curseforge' as const,
+            iconUrl: thumb,
+            bannerUrl: '',
+            recommended: Boolean(seed.recommended),
+            projectUrl:
+              live.projectUrl || `https://www.curseforge.com/minecraft/${seed.section}/${seed.slug}`,
+          };
+        })
+      );
+      return { hits: enriched, totalHits: matchingSeeds.length };
+    };
+
+    const [mrRes, cfRes] = await Promise.all([fetchModrinth(), fetchCurseForge()]);
+    const mrHits = mrRes.hits;
+    const cfHits = cfRes.hits;
+
+    // Merge Modrinth + CurseForge avoiding duplicate names if both appear in 'all'
+    const merged: CatalogSearchItem[] = [];
+    const seenNames = new Set<string>();
+    const addUnique = (item: CatalogSearchItem) => {
+      const norm = item.name.toLowerCase().trim();
+      if (seenNames.has(norm)) return;
+      seenNames.add(norm);
+      merged.push(item);
+    };
+
+    if (sourceFilter === 'all') {
+      // Interleave CurseForge and Modrinth items cleanly on the page
+      const maxLen = Math.max(mrHits.length, cfHits.length);
+      for (let i = 0; i < maxLen; i++) {
+        if (i < mrHits.length) addUnique(mrHits[i]);
+        if (i < cfHits.length) addUnique(cfHits[i]);
+      }
+    } else if (sourceFilter === 'curseforge') {
+      cfHits.forEach(addUnique);
+    } else {
+      mrHits.forEach(addUnique);
+    }
+
+    const totalHits =
+      sourceFilter === 'curseforge'
+        ? cfRes.totalHits
+        : sourceFilter === 'modrinth'
+        ? mrRes.totalHits
+        : mrRes.totalHits + cfRes.totalHits;
+
+    const totalPages = Math.max(1, Math.ceil(Math.max(totalHits, merged.length) / pageSize));
+
+    const recommended = merged
+      .filter((m) => m.recommended || m.downloads >= 2_500_000)
+      .slice(0, 6);
+
+    return res.json({
+      mods: merged,
+      recommended,
+      hits: merged,
+      totalHits,
+      page,
+      pageSize,
+      totalPages,
+      sources: {
+        modrinth: mrHits.length,
+        curseforge: cfHits.length,
+        modrinthTotal: mrRes.totalHits,
+        curseforgeTotal: cfRes.totalHits,
+      },
+    });
+  });
+
+  if (process.env.NODE_ENV !== 'production') {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.resolve(__dirname, 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  const port = Number(process.env.PORT) || 3000;
+  app.listen(port, '0.0.0.0', () => {
+    console.log(`TnTxk Launcher server running on port ${port}`);
+  });
+}
+
+startServer();

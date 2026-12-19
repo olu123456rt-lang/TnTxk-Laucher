@@ -1,0 +1,6 @@
+{
+  "name": "TnTxk Launcher",
+  "description": "Launcher de Minecraft com modo Offline e Microsoft, todas as versões, gerenciador automático de Java, instâncias Fabric/Forge/NeoForge/Vanilla, mods, skins e capas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
