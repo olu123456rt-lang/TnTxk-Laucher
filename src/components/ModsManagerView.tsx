@@ -11,6 +11,7 @@ import {
   LayoutGrid,
   List,
   Package,
+  RefreshCw,
   Search,
   Sparkles,
   Trash2,
@@ -30,6 +31,7 @@ import {
   InstalledMod,
   ModLoader,
 } from '../types/launcher';
+import { ScanInstanceContentResult } from '../utils/localModsSync';
 import { InstanceIcon } from './InstanceIcon';
 import { ContentFilterState } from './RightPanel';
 
@@ -40,6 +42,10 @@ interface ModsManagerViewProps {
   onUpdateInstance: (updated: GameInstance) => void;
   filters?: ContentFilterState;
   onChangeFilters?: (next: ContentFilterState) => void;
+  canScanLocalContent?: boolean;
+  onScanLocalContent?: (inst: GameInstance) => Promise<ScanInstanceContentResult>;
+  onToggleDiskContent?: (inst: GameInstance, item: InstalledMod, nextEnabled: boolean) => void;
+  onDeleteDiskContent?: (inst: GameInstance, item: InstalledMod) => void;
 }
 
 const FEATURED_ARTWORK: Record<string, string> = {
@@ -175,9 +181,14 @@ export const ModsManagerView: React.FC<ModsManagerViewProps> = ({
   onUpdateInstance,
   filters,
   onChangeFilters,
+  canScanLocalContent = false,
+  onScanLocalContent,
+  onToggleDiskContent,
+  onDeleteDiskContent,
 }) => {
   const activeInstance = instances.find((i) => i.id === selectedInstanceId) || instances[0] || null;
   const [localCategory, setLocalCategory] = useState<ContentKind>('mod');
+  const [scanningLocal, setScanningLocal] = useState(false);
   const activeCategory = filters?.kind || localCategory;
 
   const setActiveCategory = (kind: ContentKind) => {
@@ -466,17 +477,40 @@ export const ModsManagerView: React.FC<ModsManagerViewProps> = ({
   };
 
   const toggleItem = (itemId: string) => {
+    const target = activeInstance.mods.find((m) => m.id === itemId);
+    if (!target) return;
+    const nextEnabled = !target.enabled;
+    const baseNoDis = target.fileName.replace(/\.disabled$/i, '');
     onUpdateInstance({
       ...activeInstance,
-      mods: activeInstance.mods.map((m) => (m.id === itemId ? { ...m, enabled: !m.enabled } : m)),
+      mods: activeInstance.mods.map((m) =>
+        m.id === itemId ? { ...m, enabled: nextEnabled, fileName: nextEnabled ? baseNoDis : `${baseNoDis}.disabled` } : m
+      ),
     });
+    if (canScanLocalContent && onToggleDiskContent) {
+      onToggleDiskContent(activeInstance, target, nextEnabled);
+    }
   };
 
   const deleteItem = (itemId: string) => {
+    const target = activeInstance.mods.find((m) => m.id === itemId);
     onUpdateInstance({
       ...activeInstance,
       mods: activeInstance.mods.filter((m) => m.id !== itemId),
     });
+    if (target && canScanLocalContent && onDeleteDiskContent) {
+      onDeleteDiskContent(activeInstance, target);
+    }
+  };
+
+  const handleScanLocal = async () => {
+    if (!canScanLocalContent || !onScanLocalContent) return;
+    setScanningLocal(true);
+    try {
+      await onScanLocalContent(activeInstance);
+    } finally {
+      setScanningLocal(false);
+    }
   };
 
   const switchVanillaLoader = async (loader: ModLoader) => {
@@ -677,16 +711,29 @@ export const ModsManagerView: React.FC<ModsManagerViewProps> = ({
       {/* Installed drawer / view */}
       {showInstalledOnly ? (
         <div className="rounded-2xl bg-[var(--bg-input)] border border-[var(--border-hairline)] overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-[var(--border-hairline)] flex items-center justify-between">
+          <div className="px-5 py-3.5 border-b border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <InstanceIcon iconId={activeInstance.iconId} customUrl={activeInstance.customIconDataUrl} size={28} />
               <span className="text-sm font-semibold text-[var(--text-primary)]">
                 {currentTab.label} instalados em {activeInstance.name}
               </span>
             </div>
-            <span className="font-mono text-xs text-[var(--text-muted)] tabular-nums">
-              {installedForCategory.filter((m) => m.enabled).length}/{installedForCategory.length} ativos
-            </span>
+            <div className="flex items-center gap-3">
+              {canScanLocalContent && onScanLocalContent && (
+                <button
+                  type="button"
+                  onClick={() => void handleScanLocal()}
+                  disabled={scanningLocal}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${scanningLocal ? 'animate-spin' : ''}`} />
+                  <span>Escanear pasta</span>
+                </button>
+              )}
+              <span className="font-mono text-xs text-[var(--text-muted)] tabular-nums">
+                {installedForCategory.filter((m) => m.enabled).length}/{installedForCategory.length} ativos
+              </span>
+            </div>
           </div>
 
           {installedForCategory.length === 0 ? (

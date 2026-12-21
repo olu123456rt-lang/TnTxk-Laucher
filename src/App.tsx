@@ -46,6 +46,14 @@ import { SklauncherImportModal } from './components/SklauncherImportModal';
 import { TnTxkLogo } from './components/TnTxkLogo';
 import { UpdateBanner, UpdatedSuccessToast, UpdateModal } from './components/UpdateModal';
 import {
+  deleteInstanceContentOnHost,
+  importMcModsToInstanceOnHost,
+  mergeScannedContentIntoInstance,
+  openInstanceFolderOnHost,
+  scanInstanceContentFromHost,
+  toggleInstanceContentOnHost,
+} from './utils/localModsSync';
+import {
   AppVersionInfo,
   CURRENT_APP_VERSION,
   INSTALLED_VERSION_STORAGE_KEY,
@@ -66,6 +74,7 @@ import {
   DEFAULT_LAUNCHER_SETTINGS,
   FriendServerEntry,
   GameInstance,
+  InstalledMod,
   JavaRuntime,
   JavaVersionNumber,
   LauncherSettings,
@@ -640,6 +649,67 @@ export default function App() {
       active = false;
     };
   }, [isWindowsHost, localExecutorConnected]);
+
+  const handleScanLocalContent = useCallback(
+    async (inst: GameInstance) => {
+      const res = await scanInstanceContentFromHost(inst, {
+        isWindowsHost,
+        localExecutorConnected,
+      });
+      if (res.ok && res.supported) {
+        setInstances((prev) =>
+          prev.map((item) => {
+            if (item.id !== inst.id) return item;
+            const merged = mergeScannedContentIntoInstance(item, res.items);
+            return merged.changed ? merged.updated : item;
+          })
+        );
+      }
+      return res;
+    },
+    [isWindowsHost, localExecutorConnected]
+  );
+
+  const handleToggleDiskContent = useCallback(
+    (inst: GameInstance, item: InstalledMod, nextEnabled: boolean) => {
+      void toggleInstanceContentOnHost(inst, item.fileName, item.kind || 'mod', nextEnabled, {
+        isWindowsHost,
+        localExecutorConnected,
+      });
+    },
+    [isWindowsHost, localExecutorConnected]
+  );
+
+  const handleDeleteDiskContent = useCallback(
+    (inst: GameInstance, item: InstalledMod) => {
+      void deleteInstanceContentOnHost(inst, item.fileName, item.kind || 'mod', {
+        isWindowsHost,
+        localExecutorConnected,
+      });
+    },
+    [isWindowsHost, localExecutorConnected]
+  );
+
+  const handleImportFromMcMods = useCallback(
+    (inst: GameInstance, fileNames: string[]) =>
+      importMcModsToInstanceOnHost(inst, fileNames, {
+        isWindowsHost,
+        localExecutorConnected,
+      }),
+    [isWindowsHost, localExecutorConnected]
+  );
+
+  const handleOpenInstanceFolder = useCallback(
+    (
+      inst: GameInstance,
+      subfolder: 'root' | 'mods' | 'resourcepacks' | 'shaderpacks' | 'datapacks' | 'saves' | 'screenshots'
+    ) =>
+      openInstanceFolderOnHost(inst, subfolder, {
+        isWindowsHost,
+        localExecutorConnected,
+      }),
+    [isWindowsHost, localExecutorConnected]
+  );
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.accounts, JSON.stringify(accounts));
@@ -2506,6 +2576,13 @@ export default function App() {
               javaInstalled={Boolean(
                 javaRuntimes.find((r) => r.version === getRequiredJavaVersion(activeInstance.mcVersion))?.installed
               )}
+              isWindowsHost={isWindowsHost}
+              localExecutorConnected={localExecutorConnected}
+              onScanLocalContent={handleScanLocalContent}
+              onToggleDiskContent={handleToggleDiskContent}
+              onDeleteDiskContent={handleDeleteDiskContent}
+              onImportFromMcMods={handleImportFromMcMods}
+              onOpenInstanceFolder={handleOpenInstanceFolder}
               onBack={() => setActiveTab('instances')}
               onPlay={handlePlayInstance}
               onEdit={(inst) => {
@@ -2568,6 +2645,10 @@ export default function App() {
               onUpdateInstance={handleSaveInstance}
               filters={contentFilters}
               onChangeFilters={setContentFilters}
+              canScanLocalContent={isWindowsHost || localExecutorConnected}
+              onScanLocalContent={handleScanLocalContent}
+              onToggleDiskContent={handleToggleDiskContent}
+              onDeleteDiskContent={handleDeleteDiskContent}
             />
           )}
 

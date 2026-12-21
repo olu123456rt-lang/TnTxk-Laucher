@@ -305,14 +305,14 @@ async function startServer() {
     }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     return res.json({
-      version: '2.3.6',
+      version: '2.3.7',
       releasedAt: '21/12/2026',
-      title: 'TnTxk Launcher v2.3.6 — Novo Site Oficial',
-      summary: 'Site /download reformulado com abas Início, Baixar, Novidades, Roteiro, Servidores e Blog.',
+      title: 'TnTxk Launcher v2.3.7 — Mods Locais no TnTxk Novo',
+      summary: 'O TnTxk Novo agora reconhece automaticamente mods .jar baixados da internet e colados direto na pasta da instância.',
       highlights: [
-        'Novo visual escuro limpo com comparador interativo entre TnTxk Novo e TnTxk Clássico.',
-        'Diretório real com 1.502 servidores, roteiro, novidades e guias integrados ao site.',
-        'Instaladores Windows separados para TnTxk Novo e TnTxk Clássico lado a lado.',
+        'Leitura automática de mods, resourcepacks, shaderpacks e datapacks com metadados reais do .jar.',
+        'Suporte a arrastar e soltar, botão Abrir pasta e importação rápida de .minecraft\\mods.',
+        'Ativar/desativar (.disabled) e excluir sincronizados direto no Windows.',
       ],
       history: [],
     });
@@ -1163,6 +1163,345 @@ exec python3 "$ROOT_DIR/bridge.py"
       });
     }
     return res.json(scanSklauncherOnDisk());
+  });
+
+  // Safe filename/folder sanitizers for local Windows instance content management
+  const sanitizeInstFolder = (raw: string): string =>
+    String(raw || '').replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'Instancia';
+
+  const sanitizeBaseFile = (raw: string): string => path.basename(String(raw || '').trim());
+
+  const contentSubdirForKind = (kind: string): string => {
+    if (kind === 'shader' || kind === 'shaderpacks') return 'shaderpacks';
+    if (kind === 'resourcepack' || kind === 'resourcepacks') return 'resourcepacks';
+    if (kind === 'datapack' || kind === 'datapacks') return 'datapacks';
+    return 'mods';
+  };
+
+  // Minimal zero-dependency ZIP central directory reader to extract mod metadata from .jar files
+  const readZipTextEntry = (filePath: string, targetNames: string[]): { entryName: string; text: string } | null => {
+    let fd: number | null = null;
+    try {
+      const stat = fs.statSync(filePath);
+      if (stat.size < 22 || stat.size > 150 * 1024 * 1024) return null;
+      fd = fs.openSync(filePath, 'r');
+      const tailLen = Math.min(stat.size, 65557);
+      const tail = Buffer.alloc(tailLen);
+      fs.readSync(fd, tail, 0, tailLen, stat.size - tailLen);
+      let eocdOffset = -1;
+      for (let i = tail.length - 22; i >= 0; i -= 1) {
+        if (tail.readUInt32LE(i) === 0x06054b50) {
+          eocdOffset = i;
+          break;
+        }
+      }
+      if (eocdOffset < 0) return null;
+      const cdSize = tail.readUInt32LE(eocdOffset + 12);
+      const cdOffset = tail.readUInt32LE(eocdOffset + 16);
+      if (cdSize === 0 || cdOffset + cdSize > stat.size) return null;
+
+      const cd = Buffer.alloc(cdSize);
+      fs.readSync(fd, cd, 0, cdSize, cdOffset);
+      const targetSet = new Set(targetNames.map((n) => n.toLowerCase()));
+      let p = 0;
+      while (p + 46 <= cd.length) {
+        if (cd.readUInt32LE(p) !== 0x02014b50) break;
+        const method = cd.readUInt16LE(p + 10);
+        const compSize = cd.readUInt32LE(p + 20);
+        const nameLen = cd.readUInt16LE(p + 28);
+        const extraLen = cd.readUInt16LE(p + 30);
+        const commentLen = cd.readUInt16LE(p + 32);
+        const localOffset = cd.readUInt32LE(p + 42);
+        const entryName = cd.subarray(p + 46, p + 46 + nameLen).toString('utf8');
+        if (targetSet.has(entryName.toLowerCase()) && compSize <= 512 * 1024) {
+          const lhdr = Buffer.alloc(30);
+          fs.readSync(fd, lhdr, 0, 30, localOffset);
+          if (lhdr.readUInt32LE(0) === 0x04034b50) {
+            const lNameLen = lhdr.readUInt16LE(26);
+            const lExtraLen = lhdr.readUInt16LE(28);
+            const dataBuf = Buffer.alloc(compSize);
+            fs.readSync(fd, dataBuf, 0, compSize, localOffset + 30 + lNameLen + lExtraLen);
+            const out = method === 0 ? dataBuf : method === 8 ? zlib.inflateRawSync(dataBuf) : null;
+            if (out) return { entryName, text: out.toString('utf8') };
+          }
+        }
+        p += 46 + nameLen + extraLen + commentLen;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      if (fd !== null) {
+        try {
+          fs.closeSync(fd);
+        } catch {
+          // ignore
+        }
+      }
+    }
+  };
+
+  const extractModMetadata = (filePath: string, fileName: string) => {
+    const cleanBase = fileName.replace(/\.disabled$/i, '').replace(/\.(jar|zip|mrpack)$/i, '');
+    const lower = fileName.replace(/\.disabled$/i, '').toLowerCase();
+    if (!lower.endsWith('.jar')) {
+      return { name: cleanBase, version: '', author: '', description: '' };
+    }
+    const entry = readZipTextEntry(filePath, [
+      'fabric.mod.json',
+      'quilt.mod.json',
+      'META-INF/neoforge.mods.toml',
+      'META-INF/mods.toml',
+    ]);
+    if (!entry) return { name: cleanBase, version: '', author: '', description: '' };
+
+    try {
+      const lowerEntry = entry.entryName.toLowerCase();
+      if (lowerEntry.endsWith('.json')) {
+        const j = JSON.parse(entry.text);
+        if (lowerEntry === 'fabric.mod.json') {
+          const authorVal = Array.isArray(j.authors)
+            ? j.authors.map((a: unknown) => (typeof a === 'string' ? a : (a as { name?: string })?.name || '')).filter(Boolean).slice(0, 2).join(', ')
+            : '';
+          return {
+            name: typeof j.name === 'string' && j.name.trim() ? j.name.trim() : cleanBase,
+            version: typeof j.version === 'string' ? j.version.trim() : '',
+            author: authorVal,
+            description: typeof j.description === 'string' ? j.description.trim() : '',
+          };
+        }
+        const ql = j.quilt_loader?.metadata;
+        if (ql) {
+          return {
+            name: typeof ql.name === 'string' && ql.name.trim() ? ql.name.trim() : cleanBase,
+            version: typeof j.quilt_loader?.version === 'string' ? j.quilt_loader.version.trim() : '',
+            author: '',
+            description: typeof ql.description === 'string' ? ql.description.trim() : '',
+          };
+        }
+      } else {
+        const nameMatch = entry.text.match(/^\s*displayName\s*=\s*"([^"]+)"/m);
+        const verMatch = entry.text.match(/^\s*version\s*=\s*"([^"]+)"/m);
+        const authMatch = entry.text.match(/^\s*authors\s*=\s*"([^"]+)"/m);
+        const descMatch = entry.text.match(/^\s*description\s*=\s*(?:'''([\s\S]*?)'''|"([^"]*)")/m);
+        const rawVer = verMatch?.[1]?.trim() || '';
+        return {
+          name: nameMatch?.[1]?.trim() || cleanBase,
+          version: rawVer === '${file.jarVersion}' ? '' : rawVer,
+          author: authMatch?.[1]?.trim() || '',
+          description: (descMatch?.[1] || descMatch?.[2] || '').replace(/\s+/g, ' ').trim(),
+        };
+      }
+    } catch {
+      // ignore malformed metadata JSON/TOML
+    }
+    return { name: cleanBase, version: '', author: '', description: '' };
+  };
+
+  const scanContentFolder = (
+    dirPath: string,
+    kind: 'mod' | 'resourcepack' | 'shader' | 'datapack',
+    originDir: 'instance' | 'skGameDir' | 'minecraft'
+  ) => {
+    if (!dirPath || !fs.existsSync(dirPath)) return [];
+    const allowedExt = kind === 'mod' ? ['.jar'] : ['.zip', '.jar'];
+    const out: Array<Record<string, unknown>> = [];
+    try {
+      for (const f of fs.readdirSync(dirPath)) {
+        const lower = f.toLowerCase();
+        const isDisabled = lower.endsWith('.disabled');
+        const activeName = isDisabled ? lower.slice(0, -'.disabled'.length) : lower;
+        if (!allowedExt.some((ext) => activeName.endsWith(ext))) continue;
+        const fullPath = path.join(dirPath, f);
+        let st: fs.Stats;
+        try {
+          st = fs.statSync(fullPath);
+          if (!st.isFile()) continue;
+        } catch {
+          continue;
+        }
+        const meta = extractModMetadata(fullPath, f);
+        out.push({
+          name: meta.name,
+          fileName: f,
+          kind,
+          enabled: !isDisabled,
+          sizeKb: Math.max(1, Math.round(st.size / 1024)),
+          version: meta.version,
+          author: meta.author,
+          description: meta.description,
+          originDir,
+        });
+      }
+    } catch {
+      return [];
+    }
+    return out;
+  };
+
+  app.get('/api/instance/content/scan', (req, res) => {
+    if (process.platform !== 'win32') {
+      return res.json({
+        ok: true,
+        isRemoteHost: true,
+        items: [],
+        mcFallbackItems: [],
+      });
+    }
+    const safeName = sanitizeInstFolder(String(req.query.instanceName || 'Instancia'));
+    const skGameDir = String(req.query.skGameDir || '').trim();
+    const rootDir = getWindowsTntxkRoot();
+    const instanceDir = path.join(rootDir, 'instances', safeName);
+    const mcDir = path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), '.minecraft');
+
+    const kinds: Array<{ kind: 'mod' | 'resourcepack' | 'shader' | 'datapack'; folder: string }> = [
+      { kind: 'mod', folder: 'mods' },
+      { kind: 'resourcepack', folder: 'resourcepacks' },
+      { kind: 'shader', folder: 'shaderpacks' },
+      { kind: 'datapack', folder: 'datapacks' },
+    ];
+
+    const items: Array<Record<string, unknown>> = [];
+    const seenKeys = new Set<string>();
+
+    for (const k of kinds) {
+      const fromInst = scanContentFolder(path.join(instanceDir, k.folder), k.kind, 'instance');
+      for (const it of fromInst) {
+        const key = `${k.kind}::${String(it.fileName).toLowerCase().replace(/\.disabled$/i, '')}`;
+        if (!seenKeys.has(key)) {
+          seenKeys.add(key);
+          items.push(it);
+        }
+      }
+      if (skGameDir && fs.existsSync(skGameDir)) {
+        const fromSk = scanContentFolder(path.join(skGameDir, k.folder), k.kind, 'skGameDir');
+        for (const it of fromSk) {
+          const key = `${k.kind}::${String(it.fileName).toLowerCase().replace(/\.disabled$/i, '')}`;
+          if (!seenKeys.has(key)) {
+            seenKeys.add(key);
+            items.push(it);
+          }
+        }
+      }
+    }
+
+    const mcFallbackItems = scanContentFolder(path.join(mcDir, 'mods'), 'mod', 'minecraft').filter((it) => {
+      const key = `mod::${String(it.fileName).toLowerCase().replace(/\.disabled$/i, '')}`;
+      return !seenKeys.has(key);
+    });
+
+    return res.json({
+      ok: true,
+      instanceDir,
+      modsDir: path.join(instanceDir, 'mods'),
+      items,
+      mcFallbackItems,
+    });
+  });
+
+  app.post('/api/instance/content/toggle', (req, res) => {
+    if (process.platform !== 'win32') return res.json({ ok: false });
+    const { instanceName, skGameDir, kind, fileName, enabled } = req.body || {};
+    const safeName = sanitizeInstFolder(instanceName);
+    const safeFile = sanitizeBaseFile(fileName);
+    if (!safeFile) return res.status(400).json({ ok: false });
+    const folder = contentSubdirForKind(String(kind || 'mod'));
+    const roots = [path.join(getWindowsTntxkRoot(), 'instances', safeName, folder)];
+    if (skGameDir && typeof skGameDir === 'string') roots.push(path.join(skGameDir, folder));
+    const baseNoDisabled = safeFile.replace(/\.disabled$/i, '');
+    const desiredName = enabled ? baseNoDisabled : `${baseNoDisabled}.disabled`;
+
+    for (const dir of roots) {
+      const candA = path.join(dir, safeFile);
+      const candB = path.join(dir, enabled ? `${baseNoDisabled}.disabled` : baseNoDisabled);
+      const src = fs.existsSync(candA) ? candA : fs.existsSync(candB) ? candB : null;
+      if (src) {
+        const dst = path.join(dir, desiredName);
+        if (src !== dst) {
+          try {
+            fs.renameSync(src, dst);
+          } catch {
+            return res.json({ ok: false });
+          }
+        }
+        return res.json({ ok: true, fileName: desiredName });
+      }
+    }
+    return res.json({ ok: false });
+  });
+
+  app.post('/api/instance/content/delete', (req, res) => {
+    if (process.platform !== 'win32') return res.json({ ok: false });
+    const { instanceName, skGameDir, kind, fileName } = req.body || {};
+    const safeName = sanitizeInstFolder(instanceName);
+    const safeFile = sanitizeBaseFile(fileName);
+    if (!safeFile) return res.status(400).json({ ok: false });
+    const folder = contentSubdirForKind(String(kind || 'mod'));
+    const roots = [path.join(getWindowsTntxkRoot(), 'instances', safeName, folder)];
+    if (skGameDir && typeof skGameDir === 'string') roots.push(path.join(skGameDir, folder));
+    const baseNoDisabled = safeFile.replace(/\.disabled$/i, '');
+
+    let deleted = false;
+    for (const dir of roots) {
+      for (const name of [safeFile, baseNoDisabled, `${baseNoDisabled}.disabled`]) {
+        const full = path.join(dir, name);
+        if (fs.existsSync(full)) {
+          try {
+            fs.unlinkSync(full);
+            deleted = true;
+          } catch {
+            // ignore
+          }
+        }
+      }
+    }
+    return res.json({ ok: deleted });
+  });
+
+  app.post('/api/instance/content/import-from-mc', (req, res) => {
+    if (process.platform !== 'win32') return res.json({ ok: false });
+    const { instanceName, fileNames } = req.body || {};
+    if (!Array.isArray(fileNames) || fileNames.length === 0) return res.json({ ok: false });
+    const safeName = sanitizeInstFolder(instanceName);
+    const dstDir = path.join(getWindowsTntxkRoot(), 'instances', safeName, 'mods');
+    const mcModsDir = path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), '.minecraft', 'mods');
+    fs.mkdirSync(dstDir, { recursive: true });
+    let copied = 0;
+    for (const raw of fileNames) {
+      const safeFile = sanitizeBaseFile(raw);
+      if (!safeFile) continue;
+      const src = path.join(mcModsDir, safeFile);
+      const dst = path.join(dstDir, safeFile);
+      if (fs.existsSync(src)) {
+        try {
+          fs.copyFileSync(src, dst);
+          copied += 1;
+        } catch {
+          // ignore
+        }
+      }
+    }
+    return res.json({ ok: copied > 0, copied });
+  });
+
+  app.post('/api/instance/content/open-folder', (req, res) => {
+    if (process.platform !== 'win32') return res.json({ ok: false });
+    const { instanceName, skGameDir, subfolder } = req.body || {};
+    const safeName = sanitizeInstFolder(instanceName);
+    const allowedSubs = new Set(['mods', 'resourcepacks', 'shaderpacks', 'datapacks', 'saves', 'screenshots']);
+    const sub = allowedSubs.has(String(subfolder || '')) ? String(subfolder) : '';
+    const baseDir =
+      skGameDir && typeof skGameDir === 'string' && fs.existsSync(skGameDir)
+        ? skGameDir
+        : path.join(getWindowsTntxkRoot(), 'instances', safeName);
+    const targetDir = sub ? path.join(baseDir, sub) : baseDir;
+    try {
+      fs.mkdirSync(targetDir, { recursive: true });
+      spawn('explorer.exe', [targetDir], { detached: true, stdio: 'ignore' }).unref();
+      return res.json({ ok: true, path: targetDir });
+    } catch {
+      return res.json({ ok: false });
+    }
   });
 
   const windowsLaunchJobs = new Map<

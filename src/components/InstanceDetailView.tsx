@@ -1,8 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  Check,
   CheckSquare,
   Copy,
+  Download,
   ExternalLink,
   FolderOpen,
   Globe,
@@ -22,6 +24,11 @@ import {
 } from 'lucide-react';
 import { getRequiredJavaVersion, LOADER_INFO } from '../data/launcherCatalog';
 import { ContentKind, GameInstance, InstalledMod } from '../types/launcher';
+import {
+  ScannedLocalContentItem,
+  ScanInstanceContentResult,
+  sanitizeInstanceFolderName,
+} from '../utils/localModsSync';
 import { InstanceIcon } from './InstanceIcon';
 
 type DetailMainTab = 'content' | 'worlds' | 'gallery' | 'files';
@@ -31,6 +38,16 @@ interface InstanceDetailViewProps {
   instance: GameInstance;
   isRunning: boolean;
   javaInstalled: boolean;
+  isWindowsHost: boolean;
+  localExecutorConnected: boolean;
+  onScanLocalContent: (inst: GameInstance) => Promise<ScanInstanceContentResult>;
+  onToggleDiskContent: (inst: GameInstance, item: InstalledMod, nextEnabled: boolean) => void;
+  onDeleteDiskContent: (inst: GameInstance, item: InstalledMod) => void;
+  onImportFromMcMods: (inst: GameInstance, fileNames: string[]) => Promise<boolean>;
+  onOpenInstanceFolder: (
+    inst: GameInstance,
+    subfolder: 'root' | 'mods' | 'resourcepacks' | 'shaderpacks' | 'datapacks' | 'saves' | 'screenshots'
+  ) => Promise<boolean>;
   onBack: () => void;
   onPlay: (inst: GameInstance) => void;
   onEdit: (inst: GameInstance) => void;
@@ -63,6 +80,13 @@ export const InstanceDetailView: React.FC<InstanceDetailViewProps> = ({
   instance,
   isRunning,
   javaInstalled,
+  isWindowsHost,
+  localExecutorConnected,
+  onScanLocalContent,
+  onToggleDiskContent,
+  onDeleteDiskContent,
+  onImportFromMcMods,
+  onOpenInstanceFolder,
   onBack,
   onPlay,
   onEdit,
@@ -80,8 +104,82 @@ export const InstanceDetailView: React.FC<InstanceDetailViewProps> = ({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [copiedPath, setCopiedPath] = useState(false);
+  const [scanningDisk, setScanningDisk] = useState(false);
+  const [scanMessage, setScanMessage] = useState<string | null>(null);
+  const [executorOutdated, setExecutorOutdated] = useState(false);
+  const [mcFallbackItems, setMcFallbackItems] = useState<ScannedLocalContentItem[]>([]);
+  const [importingMc, setImportingMc] = useState(false);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const [detectedModsDir, setDetectedModsDir] = useState<string | null>(null);
 
   const reqJava = getRequiredJavaVersion(instance.mcVersion);
+  const canScanDisk = isWindowsHost || localExecutorConnected;
+
+  const instanceRef = React.useRef(instance);
+  instanceRef.current = instance;
+
+  const runDiskScan = useCallback(
+    async (manual = false) => {
+      if (!canScanDisk) {
+        if (manual) {
+          setScanMessage(
+            'Conecte o TnTxk Launcher Desktop (Windows) para detectar arquivos da pasta automaticamente, ou arraste o .jar/.zip aqui.'
+          );
+        }
+        return;
+      }
+      const currentInst = instanceRef.current;
+      setScanningDisk(true);
+      try {
+        const res = await onScanLocalContent(currentInst);
+        if (!res.supported) {
+          setExecutorOutdated(true);
+          if (manual) {
+            setScanMessage(
+              res.error ||
+                'Seu conector local é antigo. Baixe o instalador atualizado (v2.3.7+) para reconhecer mods colados na pasta.'
+            );
+          }
+          return;
+        }
+        setExecutorOutdated(false);
+        if (res.modsDir) setDetectedModsDir(res.modsDir);
+        setMcFallbackItems(res.mcFallbackItems || []);
+        if (res.ok) {
+          if (manual) {
+            setScanMessage(
+              `Pasta verificada: ${res.items.length} arquivo(s) encontrado(s)${
+                res.mcFallbackItems.length > 0
+                  ? ` · +${res.mcFallbackItems.length} em .minecraft\\mods`
+                  : ''
+              }.`
+            );
+          }
+        } else if (manual && res.error) {
+          setScanMessage(res.error);
+        }
+      } finally {
+        setScanningDisk(false);
+      }
+    },
+    [canScanDisk, onScanLocalContent]
+  );
+
+  // Auto-scan when opening the instance, switching bridge status, or returning to window
+  useEffect(() => {
+    if (!canScanDisk) return;
+    void runDiskScan(false);
+    const onFocus = () => void runDiskScan(false);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') void runDiskScan(false);
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [canScanDisk, instance.id, runDiskScan]);
 
   const categorized = useMemo(() => {
     const mods: InstalledMod[] = [];
@@ -90,12 +188,12 @@ export const InstanceDetailView: React.FC<InstanceDetailViewProps> = ({
     const datapacks: InstalledMod[] = [];
 
     for (const item of instance.mods) {
-      const lower = item.fileName.toLowerCase();
-      if (item.kind === 'resourcepack' || lower.endsWith('.zip') && !item.kind) {
+      const lower = item.fileName.replace(/\.disabled$/i, '').toLowerCase();
+      if (item.kind === 'resourcepack' || (lower.endsWith('.zip') && !item.kind)) {
         resourcepacks.push(item);
       } else if (item.kind === 'shader') {
         shaders.push(item);
-      } else if (lower.includes('datapack')) {
+      } else if (item.kind === 'datapack' || lower.includes('datapack')) {
         datapacks.push(item);
       } else {
         mods.push(item);
@@ -118,40 +216,67 @@ export const InstanceDetailView: React.FC<InstanceDetailViewProps> = ({
   }, [categorized, contentSubTab, searchQuery]);
 
   const handleToggleItem = (modId: string) => {
+    const target = instance.mods.find((m) => m.id === modId);
+    if (!target) return;
+    const nextEnabled = !target.enabled;
+    const baseNoDis = target.fileName.replace(/\.disabled$/i, '');
+    const nextFileName = nextEnabled ? baseNoDis : `${baseNoDis}.disabled`;
+
     onUpdateInstance({
       ...instance,
-      mods: instance.mods.map((m) => (m.id === modId ? { ...m, enabled: !m.enabled } : m)),
+      mods: instance.mods.map((m) =>
+        m.id === modId ? { ...m, enabled: nextEnabled, fileName: nextFileName } : m
+      ),
     });
+    if (canScanDisk) {
+      onToggleDiskContent(instance, target, nextEnabled);
+    }
   };
 
   const handleDeleteItem = (modId: string) => {
+    const target = instance.mods.find((m) => m.id === modId);
     onUpdateInstance({
       ...instance,
       mods: instance.mods.filter((m) => m.id !== modId),
     });
     setSelectedIds((prev) => prev.filter((id) => id !== modId));
+    if (target && canScanDisk) {
+      onDeleteDiskContent(instance, target);
+    }
   };
 
   const handleBulkToggle = (enable: boolean) => {
     if (selectedIds.length === 0) return;
+    const targets = instance.mods.filter((m) => selectedIds.includes(m.id));
     onUpdateInstance({
       ...instance,
-      mods: instance.mods.map((m) => (selectedIds.includes(m.id) ? { ...m, enabled: enable } : m)),
+      mods: instance.mods.map((m) => {
+        if (!selectedIds.includes(m.id)) return m;
+        const baseNoDis = m.fileName.replace(/\.disabled$/i, '');
+        return { ...m, enabled: enable, fileName: enable ? baseNoDis : `${baseNoDis}.disabled` };
+      }),
     });
+    if (canScanDisk) {
+      targets.forEach((t) => onToggleDiskContent(instance, t, enable));
+    }
   };
 
   const handleBulkDelete = () => {
     if (selectedIds.length === 0) return;
+    const targets = instance.mods.filter((m) => selectedIds.includes(m.id));
     onUpdateInstance({
       ...instance,
       mods: instance.mods.filter((m) => !selectedIds.includes(m.id)),
     });
     setSelectedIds([]);
+    if (canScanDisk) {
+      targets.forEach((t) => onDeleteDiskContent(instance, t));
+    }
   };
 
-  const handleUploadLocalFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
+  const addLocalFilesToState = (files: File[]) => {
+    const validFiles = files.filter((f) => /\.(jar|zip)(\.disabled)?$/i.test(f.name));
+    if (validFiles.length === 0) return;
 
     const kindMap: Record<DetailContentKind, ContentKind> = {
       mod: 'mod',
@@ -160,32 +285,81 @@ export const InstanceDetailView: React.FC<InstanceDetailViewProps> = ({
       datapack: 'datapack',
     };
 
-    const additions: InstalledMod[] = files.map((file, idx) => ({
-      id: `local-${Date.now()}-${idx}`,
-      name: file.name.replace(/\.(jar|zip)$/i, ''),
-      fileName: file.name,
-      version: instance.mcVersion,
-      author: 'Arquivo local',
-      enabled: true,
-      source: 'local',
-      sizeKb: Math.max(1, Math.round(file.size / 1024)),
-      description: `Adicionado manualmente na instância (${file.name}).`,
-      kind: kindMap[contentSubTab],
-    }));
+    const existingKeys = new Set(
+      instance.mods.map((m) => m.fileName.replace(/\.disabled$/i, '').toLowerCase())
+    );
+
+    const additions: InstalledMod[] = validFiles
+      .filter((file) => !existingKeys.has(file.name.replace(/\.disabled$/i, '').toLowerCase()))
+      .map((file, idx) => {
+        const isDisabled = /\.disabled$/i.test(file.name);
+        const cleanName = file.name.replace(/\.disabled$/i, '').replace(/\.(jar|zip)$/i, '');
+        const isZip = file.name.replace(/\.disabled$/i, '').toLowerCase().endsWith('.zip');
+        const resolvedKind: ContentKind =
+          isZip && contentSubTab === 'mod' ? 'resourcepack' : kindMap[contentSubTab];
+
+        return {
+          id: `local-${Date.now()}-${idx}`,
+          name: cleanName,
+          fileName: file.name,
+          version: instance.mcVersion,
+          author: 'Arquivo local',
+          enabled: !isDisabled,
+          source: 'local',
+          sizeKb: Math.max(1, Math.round(file.size / 1024)),
+          description: `Adicionado manualmente na instância (${file.name}).`,
+          kind: resolvedKind,
+        };
+      });
+
+    if (additions.length === 0) {
+      setScanMessage('Esse arquivo já está listado nesta instância.');
+      return;
+    }
 
     onUpdateInstance({
       ...instance,
       mods: [...additions, ...instance.mods],
     });
+    setScanMessage(`${additions.length} arquivo(s) local(is) adicionado(s) à lista.`);
+  };
+
+  const handleUploadLocalFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    addLocalFilesToState(files);
     e.target.value = '';
   };
 
-  const instanceSlug =
-    instance.name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '_')
-      .replace(/^_+|_+$/g, '') || 'instancia';
-  const windowsPath = instance.skGameDir || `%APPDATA%\\.tntxk\\instances\\${instanceSlug}`;
+  const handleImportMcMods = async () => {
+    if (mcFallbackItems.length === 0) return;
+    setImportingMc(true);
+    try {
+      const ok = await onImportFromMcMods(
+        instance,
+        mcFallbackItems.map((m) => m.fileName)
+      );
+      if (ok) {
+        setScanMessage(`${mcFallbackItems.length} mod(s) importado(s) de .minecraft\\mods.`);
+        setMcFallbackItems([]);
+        await runDiskScan(false);
+      } else {
+        setScanMessage('Não foi possível copiar os mods de .minecraft\\mods agora.');
+      }
+    } finally {
+      setImportingMc(false);
+    }
+  };
+
+  const instanceFolderName = sanitizeInstanceFolderName(instance.name);
+  const windowsPath = instance.skGameDir || `%APPDATA%\\.tntxk\\instances\\${instanceFolderName}`;
+  const subFolderForTab: 'mods' | 'resourcepacks' | 'shaderpacks' | 'datapacks' =
+    contentSubTab === 'shader'
+      ? 'shaderpacks'
+      : contentSubTab === 'resourcepack'
+        ? 'resourcepacks'
+        : contentSubTab === 'datapack'
+          ? 'datapacks'
+          : 'mods';
 
   const subTabs: { id: DetailContentKind; label: string; count: number }[] = [
     { id: 'mod', label: 'Mods', count: categorized.mod.length },
@@ -431,26 +605,41 @@ export const InstanceDetailView: React.FC<InstanceDetailViewProps> = ({
               </div>
 
               <label
-                title="Enviar arquivo .jar ou .zip"
+                title="Adicionar arquivo .jar ou .zip baixado da internet"
                 className="p-2 rounded-xl bg-[var(--bg-input)] hover:bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition-colors"
               >
                 <Upload className="w-4 h-4" />
                 <input
                   type="file"
                   multiple
-                  accept=".jar,.zip"
+                  accept=".jar,.zip,.disabled"
                   onChange={handleUploadLocalFile}
                   className="hidden"
                 />
               </label>
 
+              {canScanDisk && (
+                <button
+                  type="button"
+                  onClick={() => void onOpenInstanceFolder(instance, subFolderForTab)}
+                  title={`Abrir pasta ${subFolderForTab} no Windows`}
+                  className="p-2 rounded-xl bg-[var(--bg-input)] hover:bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+                >
+                  <FolderOpen className="w-4 h-4" />
+                </button>
+              )}
+
               <button
                 type="button"
-                onClick={() => setSearchQuery('')}
-                title="Atualizar lista"
-                className="p-2 rounded-xl bg-[var(--bg-input)] hover:bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+                onClick={() => {
+                  setSearchQuery('');
+                  void runDiskScan(true);
+                }}
+                disabled={scanningDisk}
+                title="Escanear pasta local e atualizar lista"
+                className="p-2 rounded-xl bg-[var(--bg-input)] hover:bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-60 transition-colors"
               >
-                <RefreshCw className="w-4 h-4" />
+                <RefreshCw className={`w-4 h-4 ${scanningDisk ? 'animate-spin' : ''}`} />
               </button>
 
               <button
@@ -463,6 +652,43 @@ export const InstanceDetailView: React.FC<InstanceDetailViewProps> = ({
               </button>
             </div>
           </div>
+
+          {scanMessage && (
+            <div className="px-4 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] flex items-center justify-between gap-3 text-xs text-[var(--text-secondary)]">
+              <span>{scanMessage}</span>
+              <button
+                type="button"
+                onClick={() => setScanMessage(null)}
+                className="text-[var(--text-muted)] hover:text-[var(--text-primary)] font-semibold shrink-0"
+              >
+                Fechar
+              </button>
+            </div>
+          )}
+
+          {executorOutdated && (
+            <div className="px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 leading-relaxed">
+              Seu conector do Windows está desatualizado e ainda não lê mods colados direto na pasta. Baixe o instalador mais recente no site oficial <strong>/download</strong> para ativar a detecção automática — ou arraste os arquivos <strong>.jar</strong> direto para a lista abaixo.
+            </div>
+          )}
+
+          {mcFallbackItems.length > 0 && contentSubTab === 'mod' && (
+            <div className="px-4 py-3 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs text-[var(--text-primary)] leading-relaxed">
+                Encontramos <strong>{mcFallbackItems.length} mod(s)</strong> soltos em{' '}
+                <span className="font-mono">%APPDATA%\.minecraft\mods</span> que ainda não estão nesta instância.
+              </div>
+              <button
+                type="button"
+                disabled={importingMc}
+                onClick={() => void handleImportMcMods()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-bold whitespace-nowrap disabled:opacity-60"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>{importingMc ? 'Importando...' : 'Importar para esta instância'}</span>
+              </button>
+            </div>
+          )}
 
           {bulkMode && selectedIds.length > 0 && (
             <div className="px-4 py-2.5 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] flex flex-wrap items-center justify-between gap-3">
@@ -495,7 +721,22 @@ export const InstanceDetailView: React.FC<InstanceDetailViewProps> = ({
             </div>
           )}
 
-          {/* Installed Items List matching screenshot */}
+          {/* Installed Items List with Drag & Drop */}
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDraggingFiles(true);
+            }}
+            onDragLeave={() => setIsDraggingFiles(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setIsDraggingFiles(false);
+              addLocalFilesToState(Array.from(e.dataTransfer.files || []));
+            }}
+            className={`rounded-2xl transition-colors ${
+              isDraggingFiles ? 'ring-2 ring-[var(--accent)] bg-[var(--accent-soft)]' : ''
+            }`}
+          >
           {currentItems.length === 0 ? (
             <div className="p-10 rounded-2xl bg-[var(--bg-input)] border border-[var(--border-hairline)] text-center space-y-3">
               <Sparkles className="w-8 h-8 text-[var(--accent)] mx-auto" />
@@ -503,17 +744,31 @@ export const InstanceDetailView: React.FC<InstanceDetailViewProps> = ({
                 Nenhum item encontrado em {subTabs.find((t) => t.id === contentSubTab)?.label}
               </div>
               <p className="text-xs text-[var(--text-muted)] max-w-md mx-auto">
-                Clique em <strong>+ Adicionar</strong> para baixar mods, shaders ou texturas direto do Modrinth compatíveis com{' '}
-                {LOADER_INFO[instance.loader].label} {instance.mcVersion}.
+                Clique em <strong>+ Adicionar</strong> para baixar direto do Modrinth compatível com{' '}
+                {LOADER_INFO[instance.loader].label} {instance.mcVersion}, cole seu arquivo na pasta{' '}
+                <span className="font-mono text-[var(--text-secondary)]">{detectedModsDir || `${windowsPath}\\${subFolderForTab}`}</span> e clique em atualizar, ou arraste o <strong>.jar</strong> aqui.
               </p>
-              <button
-                type="button"
-                onClick={() => onOpenContentHub(addKindTarget)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-bold"
-              >
-                <Plus className="w-4 h-4" />
-                Explorar Central de Conteúdo
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onOpenContentHub(addKindTarget)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-bold"
+                >
+                  <Plus className="w-4 h-4" />
+                  Explorar Central de Conteúdo
+                </button>
+                {canScanDisk && (
+                  <button
+                    type="button"
+                    onClick={() => void runDiskScan(true)}
+                    disabled={scanningDisk}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-xs font-semibold text-[var(--text-primary)] disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${scanningDisk ? 'animate-spin' : ''}`} />
+                    Escanear pasta
+                  </button>
+                )}
+              </div>
             </div>
           ) : (
             <div className="rounded-2xl bg-[var(--bg-input)] border border-[var(--border-hairline)] divide-y divide-[var(--border-hairline)] overflow-hidden">
@@ -562,9 +817,15 @@ export const InstanceDetailView: React.FC<InstanceDetailViewProps> = ({
                           <span className="px-2 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[11px] font-mono text-[var(--text-muted)] tabular-nums">
                             {item.version || instance.mcVersion}
                           </span>
+                          {item.source === 'local' && (
+                            <span className="text-[11px] font-medium text-sky-400">
+                              · Pasta local
+                            </span>
+                          )}
                         </div>
                         <p className="text-xs text-[var(--text-muted)] truncate mt-0.5">
                           {item.description || item.fileName}
+                          {item.sizeKb ? ` · ${item.sizeKb} KB` : ''}
                         </p>
                       </div>
                     </div>
@@ -611,6 +872,7 @@ export const InstanceDetailView: React.FC<InstanceDetailViewProps> = ({
               })}
             </div>
           )}
+          </div>
         </div>
       )}
 
@@ -672,19 +934,32 @@ export const InstanceDetailView: React.FC<InstanceDetailViewProps> = ({
               <h2 className="text-sm font-bold text-[var(--text-primary)]">Pasta da Instância no Windows</h2>
               <p className="text-xs font-mono text-[var(--text-muted)] mt-0.5 break-all">{windowsPath}</p>
             </div>
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(windowsPath);
-                  setCopiedPath(true);
-                  setTimeout(() => setCopiedPath(false), 1800);
-                } catch {}
-              }}
-              className="px-3 py-1.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-xs font-semibold text-[var(--text-primary)]"
-            >
-              {copiedPath ? 'Caminho copiado!' : 'Copiar caminho'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {canScanDisk && (
+                <button
+                  type="button"
+                  onClick={() => void onOpenInstanceFolder(instance, 'root')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-bold"
+                >
+                  <FolderOpen className="w-3.5 h-3.5" />
+                  <span>Abrir pasta</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(windowsPath);
+                    setCopiedPath(true);
+                    setTimeout(() => setCopiedPath(false), 1800);
+                  } catch {}
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-xs font-semibold text-[var(--text-primary)]"
+              >
+                {copiedPath ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedPath ? 'Caminho copiado!' : 'Copiar caminho'}</span>
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">

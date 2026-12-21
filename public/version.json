@@ -1,15 +1,23 @@
 {
-  "version": "2.3.6",
+  "version": "2.3.7",
   "releasedAt": "21/12/2026",
-  "title": "Atualização v2.3.6 — Novo Site Oficial TnTxk",
-  "summary": "O site oficial (/download) foi reformulado com visual escuro moderno e abas completas: Início, Baixar (Novo e Clássico), Novidades, Roteiro, Servidores e Blog.",
+  "title": "Atualização v2.3.7 — Reconhecimento de Mods Locais (TnTxk Novo)",
+  "summary": "O TnTxk Launcher Novo agora detecta automaticamente mods (.jar), shaders, pacotes de recursos e data packs baixados da internet e colados direto na pasta da instância.",
   "highlights": [
-    "Novo layout escuro limpo com prévia interativa comparando TnTxk Novo e TnTxk Clássico.",
-    "Abas dedicadas para Baixar, Novidades, Roteiro, Blog e Servidores (com o diretório real de 1.502 servidores).",
-    "Instaladores Windows separados para TnTxk Novo (v2.3.6) e TnTxk Clássico (v2.3.6), pacote .mrpack para Android e script .sh para Linux/macOS.",
-    "Mantida a verificação automática de versão e proteção contra download desatualizado."
+    "Leitura automática das pastas mods, resourcepacks, shaderpacks e datapacks no Windows (com nome, versão e autor lidos de fabric.mod.json e mods.toml).",
+    "Botão de Escanear pasta, Abrir pasta no Explorer e suporte a arrastar e soltar arquivos .jar/.zip direto na lista de Conteúdo.",
+    "Aviso rápido quando existem mods soltos em %APPDATA%\\.minecraft\\mods com botão para importar para a instância em 1 clique.",
+    "Ativar/desativar (.disabled) e remover agora sincronizam direto com o arquivo real na pasta."
   ],
   "history": [
+    {
+      "version": "2.3.7",
+      "releasedAt": "21/12/2026",
+      "notes": [
+        "TnTxk Novo agora reconhece automaticamente mods .jar baixados fora do launcher e colados na pasta.",
+        "Suporte a arrastar e soltar, botão Abrir pasta, detecção em .minecraft\\mods e sincronização .disabled."
+      ]
+    },
     {
       "version": "2.3.6",
       "releasedAt": "21/12/2026",

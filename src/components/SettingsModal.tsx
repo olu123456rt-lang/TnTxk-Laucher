@@ -125,7 +125,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClearCache,
   onCopyDiagnosticLogs,
   isWindowsHost,
-  appVersion = '2.3.6',
+  appVersion = '2.3.7',
   hasNewUpdate = false,
   checkingUpdate = false,
   onCheckForUpdates,
