@@ -2561,7 +2561,7 @@ export function generateWindowsDesktopInstallerBatch(
     '  \'try {\',',
     '  \'  $st = Invoke-RestMethod -Uri "http://127.0.0.1:25595/status" -TimeoutSec 2\',',
     '  \'  if ($st -and $st.ok) {\',',
-    '  \'    if ($st.supportsInstanceContentScan -eq $true -and [int]$st.executorVersion -ge 3) { $alive = $true } else { $needRestart = $true }\',',
+    '  \'    if ($st.supportsInstanceContentScan -eq $true -and [int]$st.executorVersion -ge 4) { $alive = $true } else { $needRestart = $true }\',',
     '  \'  }\',',
     '  \'} catch {}\',',
     '  \'if ($needRestart) {\',',
@@ -2764,7 +2764,7 @@ while ($Listener.IsListening) {
             break
         }
         if ($path -eq '/ping') {
-            Send-JsonResp $resp 200 @{ ok = $true; platform = 'windows'; app = 'TnTxk Executor'; executorVersion = 3; supportsInstanceContentScan = $true }
+            Send-JsonResp $resp 200 @{ ok = $true; platform = 'windows'; app = 'TnTxk Executor'; executorVersion = 4; supportsInstanceContentScan = $true }
             continue
         }
 
@@ -2787,7 +2787,7 @@ while ($Listener.IsListening) {
             } catch {}
             Send-JsonResp $resp 200 @{
                 ok = $true
-                executorVersion = 3
+                executorVersion = 4
                 supportsEmbeddedLogs = $true
                 supportsInstanceContentScan = $true
                 installedJavaVersions = $javas
@@ -3007,9 +3007,17 @@ while ($Listener.IsListening) {
 
             function Get-ModJarMeta([string]$fullPath, [string]$fileName) {
                 $cleanBase = ($fileName -replace '\\.disabled$', '') -replace '\\.(jar|zip|mrpack)$', ''
-                $resMeta = @{ name = $cleanBase; version = ''; author = ''; description = '' }
+                $resMeta = @{ name = $cleanBase; version = ''; author = ''; description = ''; iconUrl = ''; modId = ''; sha1 = '' }
                 $lowFile = ($fileName -replace '\\.disabled$', '').ToLowerInvariant()
                 if (-not $lowFile.EndsWith('.jar')) { return $resMeta }
+                try {
+                    $sha = [System.Security.Cryptography.SHA1]::Create()
+                    $fStream = [System.IO.File]::OpenRead($fullPath)
+                    $hashBytes = $sha.ComputeHash($fStream)
+                    $fStream.Dispose()
+                    $sha.Dispose()
+                    $resMeta.sha1 = ([System.BitConverter]::ToString($hashBytes) -replace '-', '').ToLowerInvariant()
+                } catch {}
                 $zip = $null
                 try {
                     $zip = [System.IO.Compression.ZipFile]::OpenRead($fullPath)
@@ -3019,6 +3027,7 @@ while ($Listener.IsListening) {
                         $e = $zip.Entries | Where-Object { $_.FullName -ieq $c } | Select-Object -First 1
                         if ($e) { $entry = $e; break }
                     }
+                    $iconRel = ''
                     if ($entry -and $entry.Length -lt 524288) {
                         $sr = New-Object System.IO.StreamReader($entry.Open(), [System.Text.Encoding]::UTF8)
                         $txt = $sr.ReadToEnd()
@@ -3026,9 +3035,17 @@ while ($Listener.IsListening) {
                         $enLow = $entry.FullName.ToLowerInvariant()
                         if ($enLow -eq 'fabric.mod.json') {
                             $j = $txt | ConvertFrom-Json
+                            if ($j.id) { $resMeta.modId = ([string]$j.id).Trim() }
                             if ($j.name) { $resMeta.name = ([string]$j.name).Trim() }
                             if ($j.version) { $resMeta.version = ([string]$j.version).Trim() }
                             if ($j.description) { $resMeta.description = ([string]$j.description).Trim() }
+                            if ($j.icon) {
+                                if ($j.icon -is [string]) { $iconRel = ([string]$j.icon).Trim() }
+                                else {
+                                    $pBest = $j.icon.PSObject.Properties | Sort-Object { [int]($_.Name -replace '[^0-9]', '') } -Descending | Select-Object -First 1
+                                    if ($pBest -and $pBest.Value) { $iconRel = ([string]$pBest.Value).Trim() }
+                                }
+                            }
                             if ($j.authors) {
                                 $aList = @()
                                 foreach ($a in $j.authors) {
@@ -3039,16 +3056,26 @@ while ($Listener.IsListening) {
                             }
                         } elseif ($enLow -eq 'quilt.mod.json') {
                             $j = $txt | ConvertFrom-Json
+                            if ($j.quilt_loader -and $j.quilt_loader.id) { $resMeta.modId = ([string]$j.quilt_loader.id).Trim() }
                             if ($j.quilt_loader -and $j.quilt_loader.metadata) {
                                 $qm = $j.quilt_loader.metadata
                                 if ($qm.name) { $resMeta.name = ([string]$qm.name).Trim() }
                                 if ($qm.description) { $resMeta.description = ([string]$qm.description).Trim() }
+                                if ($qm.icon) {
+                                    if ($qm.icon -is [string]) { $iconRel = ([string]$qm.icon).Trim() }
+                                    else {
+                                        $pBest = $qm.icon.PSObject.Properties | Sort-Object { [int]($_.Name -replace '[^0-9]', '') } -Descending | Select-Object -First 1
+                                        if ($pBest -and $pBest.Value) { $iconRel = ([string]$pBest.Value).Trim() }
+                                    }
+                                }
                             }
                             if ($j.quilt_loader -and $j.quilt_loader.version) {
                                 $resMeta.version = ([string]$j.quilt_loader.version).Trim()
                             }
                         } else {
+                            if ($txt -match '(?m)^\\s*modId\\s*=\\s*"([^"]+)"') { $resMeta.modId = $Matches[1].Trim() }
                             if ($txt -match '(?m)^\\s*displayName\\s*=\\s*"([^"]+)"') { $resMeta.name = $Matches[1].Trim() }
+                            if ($txt -match '(?m)^\\s*logoFile\\s*=\\s*"([^"]+)"') { $iconRel = $Matches[1].Trim() }
                             if ($txt -match '(?m)^\\s*version\\s*=\\s*"([^"]+)"') {
                                 $rv = $Matches[1].Trim()
                                 if ($rv -ne '\${file.jarVersion}') { $resMeta.version = $rv }
@@ -3061,6 +3088,26 @@ while ($Listener.IsListening) {
                             }
                         }
                     }
+                    if ($iconRel) {
+                        $iconClean = $iconRel.TrimStart('/', '\\') -replace '\\\\', '/'
+                        $iEntry = $zip.Entries | Where-Object { $_.FullName -ieq $iconClean } | Select-Object -First 1
+                        if (-not $iEntry) {
+                            $iNameOnly = [System.IO.Path]::GetFileName($iconClean)
+                            if ($iNameOnly) {
+                                $iEntry = $zip.Entries | Where-Object { $_.Name -ieq $iNameOnly -and $_.Length -gt 64 } | Select-Object -First 1
+                            }
+                        }
+                        if ($iEntry -and $iEntry.Length -gt 0 -and $iEntry.Length -le 204800) {
+                            $ms = New-Object System.IO.MemoryStream
+                            $iStream = $iEntry.Open()
+                            $iStream.CopyTo($ms)
+                            $iStream.Dispose()
+                            $extLow = [System.IO.Path]::GetExtension($iEntry.FullName).ToLowerInvariant()
+                            $mime = if ($extLow -eq '.jpg' -or $extLow -eq '.jpeg') { 'image/jpeg' } elseif ($extLow -eq '.webp') { 'image/webp' } else { 'image/png' }
+                            $resMeta.iconUrl = "data:$mime;base64," + [Convert]::ToBase64String($ms.ToArray())
+                            $ms.Dispose()
+                        }
+                    }
                 } catch {} finally {
                     if ($zip) { $zip.Dispose() }
                 }
@@ -3069,8 +3116,8 @@ while ($Listener.IsListening) {
 
             function Read-InstanceContentDir([string]$dirPath, [string]$kind, [string]$origin) {
                 $out = @()
-                if (-not $dirPath -or -not (Test-Path $dirPath)) { return $out }
-                Get-ChildItem -Path $dirPath -File -ErrorAction SilentlyContinue | ForEach-Object {
+                if (-not $dirPath -or -not (Test-Path -LiteralPath $dirPath)) { return $out }
+                Get-ChildItem -LiteralPath $dirPath -File -ErrorAction SilentlyContinue | ForEach-Object {
                     $fn = $_.Name
                     $low = $fn.ToLowerInvariant()
                     $dis = $low.EndsWith('.disabled')
@@ -3087,6 +3134,9 @@ while ($Listener.IsListening) {
                         version = $m.version
                         author = $m.author
                         description = $m.description
+                        iconUrl = $m.iconUrl
+                        modId = $m.modId
+                        sha1 = $m.sha1
                         originDir = $origin
                     }
                 }
@@ -3142,21 +3192,24 @@ while ($Listener.IsListening) {
             $safeInst = (([string]$payload.instanceName) -replace '[^a-zA-Z0-9_-]+', '_').Trim('_')
             if (-not $safeInst) { $safeInst = 'Instancia' }
             $safeFile = [System.IO.Path]::GetFileName(([string]$payload.fileName).Trim())
-            $kind = [string]$payload.kind
-            $folder = if ($kind -eq 'shader') { 'shaderpacks' } elseif ($kind -eq 'resourcepack') { 'resourcepacks' } elseif ($kind -eq 'datapack') { 'datapacks' } else { 'mods' }
             $baseNoDis = $safeFile -replace '\\.disabled$', ''
             $wantEn = [bool]$payload.enabled
             $dstName = if ($wantEn) { $baseNoDis } else { "$baseNoDis.disabled" }
-            $roots = @((Join-Path $RootDir "instances\\$safeInst\\$folder"))
-            if ($payload.skGameDir) { $roots += (Join-Path ([string]$payload.skGameDir) $folder) }
+            $allSubs = @('mods', 'resourcepacks', 'shaderpacks', 'datapacks')
+            $roots = @()
+            foreach ($s in $allSubs) { $roots += (Join-Path $RootDir "instances\\$safeInst\\$s") }
+            if ($payload.skGameDir) { foreach ($s in $allSubs) { $roots += (Join-Path ([string]$payload.skGameDir) $s) } }
             $okT = $false
             foreach ($rd in $roots) {
-                $ca = Join-Path $rd $safeFile
-                $cb = Join-Path $rd $(if ($wantEn) { "$baseNoDis.disabled" } else { $baseNoDis })
-                $src = if (Test-Path $ca) { $ca } elseif (Test-Path $cb) { $cb } else { $null }
-                if ($src) {
+                if (-not (Test-Path -LiteralPath $rd)) { continue }
+                $foundOne = Get-ChildItem -LiteralPath $rd -File -ErrorAction SilentlyContinue | Where-Object {
+                    ($_.Name -ieq $safeFile) -or ($_.Name -ieq $baseNoDis) -or ($_.Name -ieq "$baseNoDis.disabled")
+                } | Select-Object -First 1
+                if ($foundOne) {
                     $dst = Join-Path $rd $dstName
-                    if ($src -ne $dst) { Move-Item -LiteralPath $src -Destination $dst -Force -ErrorAction SilentlyContinue }
+                    if ($foundOne.FullName -ine $dst) {
+                        Move-Item -LiteralPath $foundOne.FullName -Destination $dst -Force -ErrorAction SilentlyContinue
+                    }
                     $okT = $true
                     break
                 }
@@ -3170,23 +3223,40 @@ while ($Listener.IsListening) {
             $payload = ($reader.ReadToEnd() | ConvertFrom-Json)
             $safeInst = (([string]$payload.instanceName) -replace '[^a-zA-Z0-9_-]+', '_').Trim('_')
             if (-not $safeInst) { $safeInst = 'Instancia' }
+            $rawInst = ([string]$payload.rawInstanceName).Trim()
             $safeFile = [System.IO.Path]::GetFileName(([string]$payload.fileName).Trim())
-            $kind = [string]$payload.kind
-            $folder = if ($kind -eq 'shader') { 'shaderpacks' } elseif ($kind -eq 'resourcepack') { 'resourcepacks' } elseif ($kind -eq 'datapack') { 'datapacks' } else { 'mods' }
             $baseNoDis = $safeFile -replace '\\.disabled$', ''
-            $roots = @((Join-Path $RootDir "instances\\$safeInst\\$folder"))
-            if ($payload.skGameDir) { $roots += (Join-Path ([string]$payload.skGameDir) $folder) }
-            $delOk = $false
-            foreach ($rd in $roots) {
-                foreach ($nm in @($safeFile, $baseNoDis, "$baseNoDis.disabled")) {
-                    $fp = Join-Path $rd $nm
-                    if (Test-Path $fp) {
-                        Remove-Item -LiteralPath $fp -Force -ErrorAction SilentlyContinue
-                        $delOk = $true
+            $allSubs = @('mods', 'resourcepacks', 'shaderpacks', 'datapacks')
+            $baseRoots = @((Join-Path $RootDir "instances\\$safeInst"))
+            if ($rawInst -and ($rawInst -ne $safeInst)) {
+                $altName = ($rawInst -replace '[\\\\/:*?"<>|]+', '_').Trim()
+                if ($altName -and ($altName -ne '.') -and ($altName -ne '..')) { $baseRoots += (Join-Path $RootDir "instances\\$altName") }
+            }
+            if ($payload.skGameDir) { $baseRoots += ([string]$payload.skGameDir) }
+            $deletedPaths = @()
+            $errors = @()
+            foreach ($br in $baseRoots) {
+                if (-not (Test-Path -LiteralPath $br)) { continue }
+                foreach ($s in $allSubs) {
+                    $rd = Join-Path $br $s
+                    if (-not (Test-Path -LiteralPath $rd)) { continue }
+                    $foundFiles = @(Get-ChildItem -LiteralPath $rd -File -ErrorAction SilentlyContinue | Where-Object {
+                        ($_.Name -ieq $safeFile) -or ($_.Name -ieq $baseNoDis) -or ($_.Name -ieq "$baseNoDis.disabled")
+                    })
+                    foreach ($mf in $foundFiles) {
+                        try {
+                            if ($mf.IsReadOnly) { $mf.IsReadOnly = $false }
+                            [System.IO.File]::Delete($mf.FullName)
+                            $deletedPaths += $mf.FullName
+                        } catch {
+                            $errors += $_.Exception.Message
+                        }
                     }
                 }
             }
-            Send-JsonResp $resp 200 @{ ok = $delOk }
+            $delOk = ($deletedPaths.Count -gt 0)
+            $errMsg = if (-not $delOk -and $errors.Count -gt 0) { "Nao foi possivel apagar (feche o Minecraft se estiver aberto): $($errors[0])" } elseif (-not $delOk) { 'Arquivo nao encontrado na pasta da instancia.' } else { '' }
+            Send-JsonResp $resp 200 @{ ok = $delOk; deleted = $delOk; deletedPaths = @($deletedPaths); error = $errMsg }
             continue
         }
 
@@ -3196,7 +3266,7 @@ while ($Listener.IsListening) {
             $safeInst = (([string]$payload.instanceName) -replace '[^a-zA-Z0-9_-]+', '_').Trim('_')
             if (-not $safeInst) { $safeInst = 'Instancia' }
             $dstDir = Join-Path $RootDir "instances\\$safeInst\\mods"
-            if (-not (Test-Path $dstDir)) { New-Item -ItemType Directory -Path $dstDir -Force | Out-Null }
+            if (-not (Test-Path -LiteralPath $dstDir)) { New-Item -ItemType Directory -Path $dstDir -Force | Out-Null }
             $mcModsDir = Join-Path $SkMcDir 'mods'
             $copied = 0
             foreach ($rawFn in @($payload.fileNames)) {
@@ -3204,7 +3274,7 @@ while ($Listener.IsListening) {
                 if (-not $sf) { continue }
                 $src = Join-Path $mcModsDir $sf
                 $dst = Join-Path $dstDir $sf
-                if (Test-Path $src) {
+                if (Test-Path -LiteralPath $src) {
                     Copy-Item -LiteralPath $src -Destination $dst -Force -ErrorAction SilentlyContinue
                     $copied++
                 }

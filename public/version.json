@@ -1,14 +1,22 @@
 {
-  "version": "2.3.8",
+  "version": "2.3.9",
   "releasedAt": "21/12/2026",
-  "title": "Atualização v2.3.8 — Reinício Automático do Conector Windows",
-  "summary": "Correção no instalador do TnTxk Novo para encerrar o conector antigo (v1/v2) e ativar automaticamente o novo conector v3 que lê mods colados direto na pasta.",
+  "title": "Atualização v2.3.9 — Exclusão Real e Capas dos Mods",
+  "summary": "Apagar um mod no TnTxk Novo agora remove o arquivo de verdade da pasta da instância no Windows, e os mods colados manualmente passam a mostrar a capa/ícone automaticamente.",
   "highlights": [
-    "O instalador Instalar-TnTxk-Launcher-v2.3.8.bat agora encerra automaticamente o conector antigo em segundo plano na porta 25595 antes de abrir o novo.",
-    "Ao abrir o atalho TnTxk Launcher, o app verifica se o conector ativo suporta leitura automática de mods e reinicia se estiver desatualizado.",
-    "Botão direto 'Atualizar conector (v2.3.8)' dentro do aviso de Conteúdo caso ainda exista um conector antigo ativo."
+    "Exclusão real de arquivos .jar/.zip/.disabled em todas as subpastas da instância, mesmo com colchetes [] no nome ou atributo somente leitura.",
+    "Leitura da capa/ícone embutida no próprio arquivo .jar (Fabric, Quilt, Forge e NeoForge) + busca automática de capa no Modrinth via SHA-1.",
+    "Conector Windows atualizado para v4 com aviso automático para reiniciar quando estiver em versão antiga."
   ],
   "history": [
+    {
+      "version": "2.3.9",
+      "releasedAt": "21/12/2026",
+      "notes": [
+        "Apagar um mod no TnTxk Novo agora exclui o arquivo de verdade da pasta do Windows e avisa se o arquivo estiver preso pelo jogo.",
+        "Mods colados manualmente agora exibem capa/ícone (extraído do próprio .jar e buscado automaticamente no Modrinth)."
+      ]
+    },
     {
       "version": "2.3.8",
       "releasedAt": "21/12/2026",

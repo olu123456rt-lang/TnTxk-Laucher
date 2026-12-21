@@ -25,6 +25,9 @@ import {
 import { getRequiredJavaVersion, LOADER_INFO } from '../data/launcherCatalog';
 import { ContentKind, GameInstance, InstalledMod } from '../types/launcher';
 import {
+  DeleteDiskContentResult,
+  lookupMissingModIcons,
+  normalizeModFileKey,
   ScannedLocalContentItem,
   ScanInstanceContentResult,
   sanitizeInstanceFolderName,
@@ -42,9 +45,10 @@ interface InstanceDetailViewProps {
   javaInstalled: boolean;
   isWindowsHost: boolean;
   localExecutorConnected: boolean;
+  executorOutdatedHint?: boolean;
   onScanLocalContent: (inst: GameInstance) => Promise<ScanInstanceContentResult>;
   onToggleDiskContent: (inst: GameInstance, item: InstalledMod, nextEnabled: boolean) => void;
-  onDeleteDiskContent: (inst: GameInstance, item: InstalledMod) => void;
+  onDeleteDiskContent: (inst: GameInstance, item: InstalledMod) => Promise<DeleteDiskContentResult>;
   onImportFromMcMods: (inst: GameInstance, fileNames: string[]) => Promise<boolean>;
   onOpenInstanceFolder: (
     inst: GameInstance,
@@ -84,6 +88,7 @@ export const InstanceDetailView: React.FC<InstanceDetailViewProps> = ({
   javaInstalled,
   isWindowsHost,
   localExecutorConnected,
+  executorOutdatedHint = false,
   onScanLocalContent,
   onToggleDiskContent,
   onDeleteDiskContent,
@@ -113,6 +118,8 @@ export const InstanceDetailView: React.FC<InstanceDetailViewProps> = ({
   const [importingMc, setImportingMc] = useState(false);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [detectedModsDir, setDetectedModsDir] = useState<string | null>(null);
+  const [brokenIcons, setBrokenIcons] = useState<Record<string, boolean>>({});
+  const iconLookedUpKeysRef = React.useRef<Set<string>>(new Set());
 
   const reqJava = getRequiredJavaVersion(instance.mcVersion);
   const canScanDisk = isWindowsHost || localExecutorConnected;
@@ -183,6 +190,63 @@ export const InstanceDetailView: React.FC<InstanceDetailViewProps> = ({
     };
   }, [canScanDisk, instance.id, runDiskScan]);
 
+  // Also look up covers on Modrinth for existing local mods missing iconUrl (even before re-scanning)
+  useEffect(() => {
+    const missing = instance.mods.filter((m) => {
+      if (m.iconUrl || (m.kind || 'mod') !== 'mod') return false;
+      const key = `${instance.id}::${normalizeModFileKey(m.fileName)}`;
+      if (iconLookedUpKeysRef.current.has(key)) return false;
+      return true;
+    });
+    if (missing.length === 0) return;
+    missing.forEach((m) => iconLookedUpKeysRef.current.add(`${instance.id}::${normalizeModFileKey(m.fileName)}`));
+
+    let cancelled = false;
+    void lookupMissingModIcons(
+      missing.map((m) => ({
+        fileName: m.fileName,
+        name: m.name,
+        modId: m.slug || '',
+        kind: m.kind || 'mod',
+        iconUrl: m.iconUrl,
+      }))
+    ).then((iconMap) => {
+      if (cancelled) return;
+      const normMap = new Map<
+        string,
+        { iconUrl?: string; title?: string; description?: string; slug?: string }
+      >();
+      for (const [k, v] of Object.entries(iconMap || {})) {
+        if (v?.iconUrl) normMap.set(normalizeModFileKey(k), v);
+      }
+      if (normMap.size === 0) return;
+      const latest = instanceRef.current;
+      let changed = false;
+      const nextMods = latest.mods.map((mod) => {
+        if (mod.iconUrl) return mod;
+        const hit = normMap.get(normalizeModFileKey(mod.fileName));
+        if (!hit?.iconUrl) return mod;
+        changed = true;
+        const isGenericDesc =
+          !mod.description ||
+          mod.description.includes('detectado automaticamente na pasta') ||
+          mod.description.startsWith('Adicionado manualmente');
+        return {
+          ...mod,
+          iconUrl: hit.iconUrl,
+          slug: mod.slug || hit.slug || undefined,
+          description: isGenericDesc && hit.description ? hit.description : mod.description,
+        };
+      });
+      if (changed) {
+        onUpdateInstance({ ...latest, mods: nextMods });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [instance.id, instance.mods, onUpdateInstance]);
+
   const categorized = useMemo(() => {
     const mods: InstalledMod[] = [];
     const resourcepacks: InstalledMod[] = [];
@@ -235,16 +299,40 @@ export const InstanceDetailView: React.FC<InstanceDetailViewProps> = ({
     }
   };
 
-  const handleDeleteItem = (modId: string) => {
+  const handleDeleteItem = async (modId: string) => {
     const target = instance.mods.find((m) => m.id === modId);
+    if (!target) return;
+    if (canScanDisk) {
+      const delRes = await onDeleteDiskContent(instance, target);
+      if (delRes.deleted) {
+        onUpdateInstance({
+          ...instanceRef.current,
+          mods: instanceRef.current.mods.filter((m) => m.id !== modId),
+        });
+        setSelectedIds((prev) => prev.filter((id) => id !== modId));
+        setScanMessage(`Arquivo "${target.fileName}" apagado da pasta do Windows.`);
+      } else {
+        const msg = delRes.error || 'Não foi possível apagar o arquivo da pasta.';
+        if (executorOutdatedHint || executorOutdated) {
+          setScanMessage(`${msg} Atualize o conector Windows para v${CURRENT_APP_VERSION} no botão amarelo acima.`);
+        } else {
+          setScanMessage(msg);
+          if (msg.toLowerCase().includes('não encontrado')) {
+            onUpdateInstance({
+              ...instanceRef.current,
+              mods: instanceRef.current.mods.filter((m) => m.id !== modId),
+            });
+            setSelectedIds((prev) => prev.filter((id) => id !== modId));
+          }
+        }
+      }
+      return;
+    }
     onUpdateInstance({
       ...instance,
       mods: instance.mods.filter((m) => m.id !== modId),
     });
     setSelectedIds((prev) => prev.filter((id) => id !== modId));
-    if (target && canScanDisk) {
-      onDeleteDiskContent(instance, target);
-    }
   };
 
   const handleBulkToggle = (enable: boolean) => {
@@ -263,17 +351,43 @@ export const InstanceDetailView: React.FC<InstanceDetailViewProps> = ({
     }
   };
 
-  const handleBulkDelete = () => {
+  const handleBulkDelete = async () => {
     if (selectedIds.length === 0) return;
     const targets = instance.mods.filter((m) => selectedIds.includes(m.id));
+    if (canScanDisk) {
+      let deletedCount = 0;
+      const failedNames: string[] = [];
+      const removedIds = new Set<string>();
+      for (const t of targets) {
+        const delRes = await onDeleteDiskContent(instance, t);
+        if (delRes.deleted || (delRes.error || '').toLowerCase().includes('não encontrado')) {
+          removedIds.add(t.id);
+          if (delRes.deleted) deletedCount += 1;
+        } else {
+          failedNames.push(t.name);
+        }
+      }
+      if (removedIds.size > 0) {
+        onUpdateInstance({
+          ...instanceRef.current,
+          mods: instanceRef.current.mods.filter((m) => !removedIds.has(m.id)),
+        });
+      }
+      setSelectedIds([]);
+      if (failedNames.length > 0) {
+        setScanMessage(
+          `Não foi possível apagar ${failedNames.join(', ')} (feche o Minecraft se estiver aberto ou atualize o conector para v${CURRENT_APP_VERSION}).`
+        );
+      } else {
+        setScanMessage(`${deletedCount} arquivo(s) apagado(s) da pasta do Windows.`);
+      }
+      return;
+    }
     onUpdateInstance({
       ...instance,
       mods: instance.mods.filter((m) => !selectedIds.includes(m.id)),
     });
     setSelectedIds([]);
-    if (canScanDisk) {
-      targets.forEach((t) => onDeleteDiskContent(instance, t));
-    }
   };
 
   const addLocalFilesToState = (files: File[]) => {
@@ -668,10 +782,10 @@ export const InstanceDetailView: React.FC<InstanceDetailViewProps> = ({
             </div>
           )}
 
-          {executorOutdated && (
+          {(executorOutdated || executorOutdatedHint) && (
             <div className="px-4 py-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-wrap items-center justify-between gap-3">
               <div className="text-xs text-amber-200 leading-relaxed max-w-2xl">
-                Seu conector em segundo plano ainda está na versão antiga e não lê mods colados na pasta. Clique ao lado para baixar o atualizador <strong>v{CURRENT_APP_VERSION}</strong> (ele fecha o conector antigo e ativa o novo automaticamente) — ou arraste os arquivos <strong>.jar</strong> direto para a lista abaixo.
+                Seu conector do Windows está desatualizado (sem a correção de apagar mods da pasta e ler capas embutidas nos .jar). Clique ao lado para baixar o atualizador <strong>v{CURRENT_APP_VERSION}</strong> (ele fecha o conector antigo e ativa o novo automaticamente).
               </div>
               <button
                 type="button"
@@ -824,11 +938,12 @@ export const InstanceDetailView: React.FC<InstanceDetailViewProps> = ({
                       )}
 
                       <div className="w-10 h-10 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] overflow-hidden flex items-center justify-center shrink-0">
-                        {item.iconUrl ? (
+                        {item.iconUrl && !brokenIcons[item.id] ? (
                           <img
                             src={item.iconUrl}
                             alt={item.name}
                             referrerPolicy="no-referrer"
+                            onError={() => setBrokenIcons((prev) => ({ ...prev, [item.id]: true }))}
                             className="w-full h-full object-cover"
                           />
                         ) : (

@@ -9,6 +9,9 @@ export interface ScannedLocalContentItem {
   version?: string;
   author?: string;
   description?: string;
+  iconUrl?: string;
+  modId?: string;
+  sha1?: string;
   originDir?: 'instance' | 'skGameDir' | 'minecraft';
 }
 
@@ -20,6 +23,13 @@ export interface ScanInstanceContentResult {
   modsDir?: string;
   items: ScannedLocalContentItem[];
   mcFallbackItems: ScannedLocalContentItem[];
+  error?: string;
+}
+
+export interface DeleteDiskContentResult {
+  ok: boolean;
+  deleted: boolean;
+  deletedPaths?: string[];
   error?: string;
 }
 
@@ -59,7 +69,7 @@ function getBridgeBase(flags: HostBridgeFlags): { base: string; mode: 'express' 
 /**
  * Merges real files discovered on disk into `instance.mods`.
  * - Preserves existing catalog metadata (icons, slugs, descriptions) when matched.
- * - Automatically adds newly pasted `.jar` / `.zip` / `.disabled` files.
+ * - Automatically adds newly pasted `.jar` / `.zip` / `.disabled` files along with their embedded JAR icons.
  * - Removes previously auto-detected disk entries (`id.startsWith('disk-')`) if deleted from disk.
  */
 export function mergeScannedContentIntoInstance(
@@ -79,7 +89,6 @@ export function mergeScannedContentIntoInstance(
   existingMods.forEach((mod, idx) => {
     const key = `${mod.kind || 'mod'}::${normalizeModFileKey(mod.fileName)}`;
     byExactKey.set(key, idx);
-    // Also index without kind in case a file was uploaded before kind was tagged
     const looseKey = `*::${normalizeModFileKey(mod.fileName)}`;
     if (!byExactKey.has(looseKey)) byExactKey.set(looseKey, idx);
   });
@@ -116,13 +125,19 @@ export function mergeScannedContentIntoInstance(
           ? item.version
           : prev.version;
       const nextAuthor =
-        prev.source === 'local' && item.author && (!prev.author || prev.author === 'Arquivo local' || prev.author === 'Pasta local')
+        prev.source === 'local' &&
+        item.author &&
+        (!prev.author || prev.author === 'Arquivo local' || prev.author === 'Pasta local')
           ? item.author
           : prev.author;
       const nextDesc =
-        prev.source === 'local' && item.description && (!prev.description || prev.description.startsWith('Detectado na pasta'))
+        prev.source === 'local' &&
+        item.description &&
+        (!prev.description || prev.description.startsWith('Detectado na pasta') || prev.description.startsWith('Mod detectado'))
           ? item.description
           : prev.description;
+      const nextIconUrl = prev.iconUrl || item.iconUrl || undefined;
+      const nextSlug = prev.slug || item.modId || undefined;
 
       if (
         prev.fileName !== nextFileName ||
@@ -132,7 +147,9 @@ export function mergeScannedContentIntoInstance(
         prev.name !== nextName ||
         prev.version !== nextVersion ||
         prev.author !== nextAuthor ||
-        prev.description !== nextDesc
+        prev.description !== nextDesc ||
+        prev.iconUrl !== nextIconUrl ||
+        prev.slug !== nextSlug
       ) {
         existingMods[exactIdx] = {
           ...prev,
@@ -144,6 +161,8 @@ export function mergeScannedContentIntoInstance(
           version: nextVersion,
           author: nextAuthor,
           description: nextDesc,
+          iconUrl: nextIconUrl,
+          slug: nextSlug,
         };
         updatedCount += 1;
       }
@@ -174,11 +193,12 @@ export function mergeScannedContentIntoInstance(
         (item.description || '').trim() ||
         `${kindLabel} detectado automaticamente na pasta (${item.fileName}).`,
       kind,
+      slug: item.modId || undefined,
+      iconUrl: item.iconUrl || undefined,
     });
     addedCount += 1;
   }
 
-  // Drop disk auto-detected items that were removed from the folder on Windows
   const cleanedExisting = existingMods.filter((mod, idx) => {
     if (mod.id.startsWith('disk-') && !matchedIndices.has(idx)) {
       removedCount += 1;
@@ -202,6 +222,37 @@ export function mergeScannedContentIntoInstance(
   };
 }
 
+/**
+ * Looks up official mod icons/covers on Modrinth (by SHA-1 hash first, then by title/slug fallback)
+ * for local mods that didn't carry an embedded PNG icon inside their JAR.
+ */
+export async function lookupMissingModIcons(
+  mods: Array<{ fileName: string; name: string; sha1?: string; modId?: string; iconUrl?: string; kind?: ContentKind }>
+): Promise<Record<string, { iconUrl?: string; title?: string; description?: string; slug?: string }>> {
+  const candidates = mods.filter((m) => !m.iconUrl && (m.kind || 'mod') === 'mod').slice(0, 50);
+  if (candidates.length === 0) return {};
+
+  try {
+    const resp = await fetch('/api/mods/lookup-icons', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        items: candidates.map((c) => ({
+          fileName: c.fileName,
+          name: c.name,
+          sha1: c.sha1 || '',
+          modId: c.modId || '',
+        })),
+      }),
+    });
+    if (!resp.ok) return {};
+    const data = await resp.json();
+    return data?.results && typeof data.results === 'object' ? data.results : {};
+  } catch {
+    return {};
+  }
+}
+
 export async function scanInstanceContentFromHost(
   instance: GameInstance,
   flags: HostBridgeFlags
@@ -223,7 +274,7 @@ export async function scanInstanceContentFromHost(
 
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6000);
+    const timer = setTimeout(() => controller.abort(), 12000);
     const resp = await fetch(`${bridge.base}/instance/content/scan?${params.toString()}`, {
       cache: 'no-store',
       signal: controller.signal,
@@ -324,25 +375,33 @@ export async function deleteInstanceContentOnHost(
   fileName: string,
   kind: ContentKind,
   flags: HostBridgeFlags
-): Promise<boolean> {
+): Promise<DeleteDiskContentResult> {
   const bridge = getBridgeBase(flags);
-  if (!bridge) return false;
+  if (!bridge) return { ok: false, deleted: false, error: 'Conector Windows desconectado.' };
   try {
     const resp = await fetch(`${bridge.base}/instance/content/delete`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         instanceName: sanitizeInstanceFolderName(instance.name),
+        rawInstanceName: instance.name,
         skGameDir: instance.skGameDir || '',
         kind,
         fileName,
       }),
     });
-    if (!resp.ok) return false;
+    if (!resp.ok) {
+      return { ok: false, deleted: false, error: `Falha ao apagar no Windows (HTTP ${resp.status}).` };
+    }
     const data = await resp.json();
-    return Boolean(data?.ok);
+    return {
+      ok: Boolean(data?.ok),
+      deleted: Boolean(data?.deleted ?? data?.ok),
+      deletedPaths: Array.isArray(data?.deletedPaths) ? data.deletedPaths : [],
+      error: data?.error || undefined,
+    };
   } catch {
-    return false;
+    return { ok: false, deleted: false, error: 'Erro ao comunicar com o conector do Windows.' };
   }
 }
 

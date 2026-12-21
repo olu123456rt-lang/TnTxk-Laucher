@@ -45,7 +45,7 @@ interface ModsManagerViewProps {
   canScanLocalContent?: boolean;
   onScanLocalContent?: (inst: GameInstance) => Promise<ScanInstanceContentResult>;
   onToggleDiskContent?: (inst: GameInstance, item: InstalledMod, nextEnabled: boolean) => void;
-  onDeleteDiskContent?: (inst: GameInstance, item: InstalledMod) => void;
+  onDeleteDiskContent?: (inst: GameInstance, item: InstalledMod) => Promise<unknown> | void;
 }
 
 const FEATURED_ARTWORK: Record<string, string> = {

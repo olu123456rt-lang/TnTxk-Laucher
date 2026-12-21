@@ -1,4 +1,5 @@
 import express from 'express';
+import crypto from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -305,13 +306,14 @@ async function startServer() {
     }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     return res.json({
-      version: '2.3.8',
+      version: '2.3.9',
       releasedAt: '21/12/2026',
-      title: 'TnTxk Launcher v2.3.8 — Conector Auto-Atualizável',
-      summary: 'Instalador e atalho Windows agora fecham automaticamente o conector antigo e ativam o novo v3 com leitura de mods locais.',
+      title: 'TnTxk Launcher v2.3.9 — Exclusão Real e Capas dos Mods',
+      summary: 'Apagar um mod no TnTxk Novo agora remove o arquivo de verdade da pasta da instância no Windows, e mods colados manualmente exibem capa/ícone automaticamente.',
       highlights: [
-        'Substituição automática do conector antigo (v1/v2) na porta 25595 ao instalar ou abrir o atalho.',
-        'Botão direto para atualizar o conector dentro da aba Conteúdo.',
+        'Exclusão real de arquivos .jar/.zip/.disabled no Windows em todas as subpastas, mesmo com colchetes [] ou somente leitura.',
+        'Extração automática da capa/ícone embutida no .jar (Fabric, Quilt, Forge e NeoForge) + busca automática no Modrinth via SHA-1.',
+        'Conector Windows atualizado para v4 com aviso automático para reiniciar quando desatualizado.',
       ],
       history: [],
     });
@@ -1177,8 +1179,46 @@ exec python3 "$ROOT_DIR/bridge.py"
     return 'mods';
   };
 
-  // Minimal zero-dependency ZIP central directory reader to extract mod metadata from .jar files
-  const readZipTextEntry = (filePath: string, targetNames: string[]): { entryName: string; text: string } | null => {
+  const iconMimeForPath = (entryName: string): string | null => {
+    const lower = entryName.toLowerCase();
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    return null;
+  };
+
+  const pickIconPath = (iconVal: unknown): string => {
+    if (typeof iconVal === 'string') return iconVal.trim();
+    if (iconVal && typeof iconVal === 'object') {
+      const entries = Object.entries(iconVal as Record<string, unknown>)
+        .filter(([, v]) => typeof v === 'string' && String(v).trim().length > 0)
+        .map(([k, v]) => ({ size: parseInt(k, 10) || 0, path: String(v).trim() }));
+      if (entries.length === 0) return '';
+      entries.sort((a, b) => b.size - a.size);
+      const best = entries.find((e) => e.size >= 64 && e.size <= 256) || entries[0];
+      return best.path;
+    }
+    return '';
+  };
+
+  const computeFileSha1 = (filePath: string): string => {
+    try {
+      const stat = fs.statSync(filePath);
+      if (!stat.isFile() || stat.size > 150 * 1024 * 1024) return '';
+      const hash = crypto.createHash('sha1');
+      hash.update(fs.readFileSync(filePath));
+      return hash.digest('hex').toLowerCase();
+    } catch {
+      return '';
+    }
+  };
+
+  // Minimal zero-dependency ZIP central directory reader to extract mod metadata + embedded icons from .jar files
+  const readZipBinaryEntry = (
+    filePath: string,
+    targetNames: string[],
+    maxBytes = 512 * 1024
+  ): { entryName: string; data: Buffer } | null => {
     let fd: number | null = null;
     try {
       const stat = fs.statSync(filePath);
@@ -1201,18 +1241,20 @@ exec python3 "$ROOT_DIR/bridge.py"
 
       const cd = Buffer.alloc(cdSize);
       fs.readSync(fd, cd, 0, cdSize, cdOffset);
-      const targetSet = new Set(targetNames.map((n) => n.toLowerCase()));
+      const targetSet = new Set(targetNames.map((n) => n.replace(/^\/+/, '').replace(/\\/g, '/').toLowerCase()));
       let p = 0;
       while (p + 46 <= cd.length) {
         if (cd.readUInt32LE(p) !== 0x02014b50) break;
         const method = cd.readUInt16LE(p + 10);
         const compSize = cd.readUInt32LE(p + 20);
+        const uncompSize = cd.readUInt32LE(p + 24);
         const nameLen = cd.readUInt16LE(p + 28);
         const extraLen = cd.readUInt16LE(p + 30);
         const commentLen = cd.readUInt16LE(p + 32);
         const localOffset = cd.readUInt32LE(p + 42);
         const entryName = cd.subarray(p + 46, p + 46 + nameLen).toString('utf8');
-        if (targetSet.has(entryName.toLowerCase()) && compSize <= 512 * 1024) {
+        const normalizedEntry = entryName.replace(/^\/+/, '').replace(/\\/g, '/').toLowerCase();
+        if (targetSet.has(normalizedEntry) && compSize <= maxBytes && uncompSize <= maxBytes) {
           const lhdr = Buffer.alloc(30);
           fs.readSync(fd, lhdr, 0, 30, localOffset);
           if (lhdr.readUInt32LE(0) === 0x04034b50) {
@@ -1221,7 +1263,7 @@ exec python3 "$ROOT_DIR/bridge.py"
             const dataBuf = Buffer.alloc(compSize);
             fs.readSync(fd, dataBuf, 0, compSize, localOffset + 30 + lNameLen + lExtraLen);
             const out = method === 0 ? dataBuf : method === 8 ? zlib.inflateRawSync(dataBuf) : null;
-            if (out) return { entryName, text: out.toString('utf8') };
+            if (out && out.length <= maxBytes) return { entryName, data: out };
           }
         }
         p += 46 + nameLen + extraLen + commentLen;
@@ -1240,11 +1282,28 @@ exec python3 "$ROOT_DIR/bridge.py"
     }
   };
 
+  const readZipTextEntry = (filePath: string, targetNames: string[]): { entryName: string; text: string } | null => {
+    const bin = readZipBinaryEntry(filePath, targetNames, 512 * 1024);
+    if (!bin) return null;
+    return { entryName: bin.entryName, text: bin.data.toString('utf8') };
+  };
+
+  const extractEmbeddedJarIconDataUrl = (filePath: string, iconPath: string): string => {
+    const cleaned = iconPath.replace(/^\/+/, '').replace(/\\/g, '/').trim();
+    if (!cleaned) return '';
+    const mime = iconMimeForPath(cleaned);
+    if (!mime) return '';
+    const bin = readZipBinaryEntry(filePath, [cleaned], 204800);
+    if (!bin || bin.data.length === 0) return '';
+    return `data:${mime};base64,${bin.data.toString('base64')}`;
+  };
+
   const extractModMetadata = (filePath: string, fileName: string) => {
     const cleanBase = fileName.replace(/\.disabled$/i, '').replace(/\.(jar|zip|mrpack)$/i, '');
     const lower = fileName.replace(/\.disabled$/i, '').toLowerCase();
+    const sha1 = computeFileSha1(filePath);
     if (!lower.endsWith('.jar')) {
-      return { name: cleanBase, version: '', author: '', description: '' };
+      return { name: cleanBase, version: '', author: '', description: '', modId: '', iconUrl: '', sha1 };
     }
     const entry = readZipTextEntry(filePath, [
       'fabric.mod.json',
@@ -1252,7 +1311,7 @@ exec python3 "$ROOT_DIR/bridge.py"
       'META-INF/neoforge.mods.toml',
       'META-INF/mods.toml',
     ]);
-    if (!entry) return { name: cleanBase, version: '', author: '', description: '' };
+    if (!entry) return { name: cleanBase, version: '', author: '', description: '', modId: '', iconUrl: '', sha1 };
 
     try {
       const lowerEntry = entry.entryName.toLowerCase();
@@ -1262,39 +1321,56 @@ exec python3 "$ROOT_DIR/bridge.py"
           const authorVal = Array.isArray(j.authors)
             ? j.authors.map((a: unknown) => (typeof a === 'string' ? a : (a as { name?: string })?.name || '')).filter(Boolean).slice(0, 2).join(', ')
             : '';
+          const iconPath = pickIconPath(j.icon);
+          const iconUrl = iconPath ? extractEmbeddedJarIconDataUrl(filePath, iconPath) : '';
           return {
             name: typeof j.name === 'string' && j.name.trim() ? j.name.trim() : cleanBase,
             version: typeof j.version === 'string' ? j.version.trim() : '',
             author: authorVal,
             description: typeof j.description === 'string' ? j.description.trim() : '',
+            modId: typeof j.id === 'string' ? j.id.trim() : '',
+            iconUrl,
+            sha1,
           };
         }
         const ql = j.quilt_loader?.metadata;
         if (ql) {
+          const iconPath = pickIconPath(ql.icon);
+          const iconUrl = iconPath ? extractEmbeddedJarIconDataUrl(filePath, iconPath) : '';
           return {
             name: typeof ql.name === 'string' && ql.name.trim() ? ql.name.trim() : cleanBase,
             version: typeof j.quilt_loader?.version === 'string' ? j.quilt_loader.version.trim() : '',
             author: '',
             description: typeof ql.description === 'string' ? ql.description.trim() : '',
+            modId: typeof j.quilt_loader?.id === 'string' ? j.quilt_loader.id.trim() : '',
+            iconUrl,
+            sha1,
           };
         }
       } else {
         const nameMatch = entry.text.match(/^\s*displayName\s*=\s*"([^"]+)"/m);
+        const modIdMatch = entry.text.match(/^\s*modId\s*=\s*"([^"]+)"/m);
         const verMatch = entry.text.match(/^\s*version\s*=\s*"([^"]+)"/m);
         const authMatch = entry.text.match(/^\s*authors\s*=\s*"([^"]+)"/m);
+        const logoMatch = entry.text.match(/^\s*logoFile\s*=\s*"([^"]+)"/m);
         const descMatch = entry.text.match(/^\s*description\s*=\s*(?:'''([\s\S]*?)'''|"([^"]*)")/m);
         const rawVer = verMatch?.[1]?.trim() || '';
+        const logoPath = logoMatch?.[1]?.trim() || '';
+        const iconUrl = logoPath ? extractEmbeddedJarIconDataUrl(filePath, logoPath) : '';
         return {
           name: nameMatch?.[1]?.trim() || cleanBase,
           version: rawVer === '${file.jarVersion}' ? '' : rawVer,
           author: authMatch?.[1]?.trim() || '',
           description: (descMatch?.[1] || descMatch?.[2] || '').replace(/\s+/g, ' ').trim(),
+          modId: modIdMatch?.[1]?.trim() || '',
+          iconUrl,
+          sha1,
         };
       }
     } catch {
       // ignore malformed metadata JSON/TOML
     }
-    return { name: cleanBase, version: '', author: '', description: '' };
+    return { name: cleanBase, version: '', author: '', description: '', modId: '', iconUrl: '', sha1 };
   };
 
   const scanContentFolder = (
@@ -1329,6 +1405,9 @@ exec python3 "$ROOT_DIR/bridge.py"
           version: meta.version,
           author: meta.author,
           description: meta.description,
+          modId: meta.modId,
+          iconUrl: meta.iconUrl,
+          sha1: meta.sha1,
           originDir,
         });
       }
@@ -1398,63 +1477,300 @@ exec python3 "$ROOT_DIR/bridge.py"
     });
   });
 
+  const buildContentSearchDirs = (instanceName: unknown, rawInstanceName: unknown, skGameDir: unknown): string[] => {
+    const safeName = sanitizeInstFolder(String(instanceName || 'Instancia'));
+    const rootInstances = path.join(getWindowsTntxkRoot(), 'instances');
+    const baseDirs = [path.join(rootInstances, safeName)];
+    const rawBase = typeof rawInstanceName === 'string' ? path.basename(rawInstanceName.trim()) : '';
+    if (rawBase && rawBase !== safeName && rawBase !== '.' && rawBase !== '..') {
+      baseDirs.push(path.join(rootInstances, rawBase));
+    }
+    if (typeof skGameDir === 'string' && skGameDir.trim()) {
+      baseDirs.push(skGameDir.trim());
+    }
+    const subfolders = ['mods', 'resourcepacks', 'shaderpacks', 'datapacks'];
+    const dirs: string[] = [];
+    const seen = new Set<string>();
+    for (const base of baseDirs) {
+      for (const sub of subfolders) {
+        const d = path.join(base, sub);
+        const key = d.toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          dirs.push(d);
+        }
+      }
+    }
+    return dirs;
+  };
+
   app.post('/api/instance/content/toggle', (req, res) => {
     if (process.platform !== 'win32') return res.json({ ok: false });
-    const { instanceName, skGameDir, kind, fileName, enabled } = req.body || {};
-    const safeName = sanitizeInstFolder(instanceName);
+    const { instanceName, rawInstanceName, skGameDir, kind, fileName, enabled } = req.body || {};
     const safeFile = sanitizeBaseFile(fileName);
     if (!safeFile) return res.status(400).json({ ok: false });
-    const folder = contentSubdirForKind(String(kind || 'mod'));
-    const roots = [path.join(getWindowsTntxkRoot(), 'instances', safeName, folder)];
-    if (skGameDir && typeof skGameDir === 'string') roots.push(path.join(skGameDir, folder));
-    const baseNoDisabled = safeFile.replace(/\.disabled$/i, '');
-    const desiredName = enabled ? baseNoDisabled : `${baseNoDisabled}.disabled`;
+    const preferredFolder = contentSubdirForKind(String(kind || 'mod'));
+    const allDirs = buildContentSearchDirs(instanceName, rawInstanceName, skGameDir);
+    const orderedDirs = [
+      ...allDirs.filter((d) => path.basename(d).toLowerCase() === preferredFolder),
+      ...allDirs.filter((d) => path.basename(d).toLowerCase() !== preferredFolder),
+    ];
+    const baseLower = safeFile.replace(/\.disabled$/i, '').toLowerCase();
 
-    for (const dir of roots) {
-      const candA = path.join(dir, safeFile);
-      const candB = path.join(dir, enabled ? `${baseNoDisabled}.disabled` : baseNoDisabled);
-      const src = fs.existsSync(candA) ? candA : fs.existsSync(candB) ? candB : null;
-      if (src) {
+    for (const dir of orderedDirs) {
+      if (!fs.existsSync(dir)) continue;
+      let entries: string[] = [];
+      try {
+        entries = fs.readdirSync(dir);
+      } catch {
+        continue;
+      }
+      const match = entries.find((f) => {
+        const fl = f.toLowerCase();
+        return fl === safeFile.toLowerCase() || fl === baseLower || fl === `${baseLower}.disabled`;
+      });
+      if (match) {
+        const src = path.join(dir, match);
+        const actualBase = match.replace(/\.disabled$/i, '');
+        const desiredName = enabled ? actualBase : `${actualBase}.disabled`;
         const dst = path.join(dir, desiredName);
         if (src !== dst) {
           try {
             fs.renameSync(src, dst);
-          } catch {
-            return res.json({ ok: false });
+          } catch (err) {
+            return res.json({ ok: false, error: (err as Error)?.message || 'Falha ao renomear arquivo.' });
           }
         }
         return res.json({ ok: true, fileName: desiredName });
       }
     }
-    return res.json({ ok: false });
+    return res.json({ ok: false, error: 'Arquivo não encontrado na pasta da instância.' });
   });
 
   app.post('/api/instance/content/delete', (req, res) => {
-    if (process.platform !== 'win32') return res.json({ ok: false });
-    const { instanceName, skGameDir, kind, fileName } = req.body || {};
-    const safeName = sanitizeInstFolder(instanceName);
+    if (process.platform !== 'win32') {
+      return res.json({ ok: false, deleted: false, deletedPaths: [], error: 'Servidor remoto não acessa sua pasta local.' });
+    }
+    const { instanceName, rawInstanceName, skGameDir, kind, fileName } = req.body || {};
     const safeFile = sanitizeBaseFile(fileName);
-    if (!safeFile) return res.status(400).json({ ok: false });
-    const folder = contentSubdirForKind(String(kind || 'mod'));
-    const roots = [path.join(getWindowsTntxkRoot(), 'instances', safeName, folder)];
-    if (skGameDir && typeof skGameDir === 'string') roots.push(path.join(skGameDir, folder));
-    const baseNoDisabled = safeFile.replace(/\.disabled$/i, '');
+    if (!safeFile) {
+      return res.status(400).json({ ok: false, deleted: false, deletedPaths: [], error: 'Nome de arquivo inválido.' });
+    }
+    const preferredFolder = contentSubdirForKind(String(kind || 'mod'));
+    const allDirs = buildContentSearchDirs(instanceName, rawInstanceName, skGameDir);
+    const orderedDirs = [
+      ...allDirs.filter((d) => path.basename(d).toLowerCase() === preferredFolder),
+      ...allDirs.filter((d) => path.basename(d).toLowerCase() !== preferredFolder),
+    ];
+    const baseLower = safeFile.replace(/\.disabled$/i, '').toLowerCase();
 
-    let deleted = false;
-    for (const dir of roots) {
-      for (const name of [safeFile, baseNoDisabled, `${baseNoDisabled}.disabled`]) {
-        const full = path.join(dir, name);
-        if (fs.existsSync(full)) {
+    const deletedPaths: string[] = [];
+    const errors: string[] = [];
+
+    for (const dir of orderedDirs) {
+      if (!fs.existsSync(dir)) continue;
+      let entries: string[] = [];
+      try {
+        entries = fs.readdirSync(dir);
+      } catch {
+        continue;
+      }
+      for (const f of entries) {
+        const fl = f.toLowerCase();
+        if (fl === safeFile.toLowerCase() || fl === baseLower || fl === `${baseLower}.disabled`) {
+          const full = path.join(dir, f);
           try {
+            const st = fs.statSync(full);
+            if (!st.isFile()) continue;
+            try {
+              fs.chmodSync(full, 0o666);
+            } catch {
+              // ignore
+            }
             fs.unlinkSync(full);
-            deleted = true;
-          } catch {
-            // ignore
+            deletedPaths.push(full);
+          } catch (err) {
+            errors.push((err as Error)?.message || `Não foi possível apagar ${f}`);
           }
         }
       }
     }
-    return res.json({ ok: deleted });
+    const deleted = deletedPaths.length > 0;
+    const errorMsg = deleted
+      ? undefined
+      : errors.length > 0
+        ? `Não foi possível apagar o arquivo (feche o Minecraft se estiver aberto): ${errors[0]}`
+        : 'Arquivo não encontrado na pasta da instância.';
+    return res.json({ ok: deleted, deleted, deletedPaths, error: errorMsg });
+  });
+
+  // Modrinth icon & metadata lookup for local mods missing embedded JAR icons
+  interface ModIconLookupEntry {
+    iconUrl?: string;
+    title?: string;
+    description?: string;
+    slug?: string;
+  }
+  const modIconCache = new Map<string, ModIconLookupEntry | null>();
+
+  const cleanModQueryText = (rawName: string, fileName: string): string => {
+    const base = (rawName || '').trim() || fileName.replace(/\.disabled$/i, '').replace(/\.(jar|zip|mrpack)$/i, '');
+    return base
+      .replace(/[\[\]()]/g, ' ')
+      .replace(/\b(fabric|forge|neoforge|quilt|mc|mod)\b/gi, ' ')
+      .replace(/[-_+]/g, ' ')
+      .replace(/\bv?\d+(\.\d+){1,3}[a-z0-9-]*\b/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  };
+
+  const normalizeMatchToken = (s: string): string =>
+    s.toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+  app.post('/api/mods/lookup-icons', async (req, res) => {
+    const rawItems = Array.isArray(req.body?.items) ? req.body.items.slice(0, 50) : [];
+    if (rawItems.length === 0) return res.json({ ok: true, results: {} });
+
+    const headers = {
+      'User-Agent': 'TnTxkLauncher/2.3.9 (mod-icon-lookup)',
+      Accept: 'application/json',
+    };
+
+    const results: Record<string, ModIconLookupEntry> = {};
+    const unresolved: Array<{ fileName: string; name: string; sha1: string; modId: string }> = [];
+
+    for (const raw of rawItems) {
+      const fileName = String(raw?.fileName || '').trim();
+      if (!fileName) continue;
+      const sha1 = String(raw?.sha1 || '').trim().toLowerCase();
+      const modId = String(raw?.modId || '').trim();
+      const name = String(raw?.name || '').trim();
+      const cacheKey = sha1 ? `sha1:${sha1}` : `name:${normalizeMatchToken(modId || name || fileName)}`;
+      if (modIconCache.has(cacheKey)) {
+        const cached = modIconCache.get(cacheKey);
+        if (cached && cached.iconUrl) results[fileName] = cached;
+      } else {
+        unresolved.push({ fileName, name, sha1, modId });
+      }
+    }
+
+    // Step 1: Batch SHA-1 lookup on Modrinth (exact match)
+    const shaItems = unresolved.filter((u) => /^[a-f0-9]{40}$/.test(u.sha1));
+    const matchedFileNames = new Set<string>();
+    if (shaItems.length > 0) {
+      try {
+        const hashResp = await fetch('https://api.modrinth.com/v2/version_files', {
+          method: 'POST',
+          headers: { ...headers, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            hashes: Array.from(new Set(shaItems.map((u) => u.sha1))),
+            algorithm: 'sha1',
+          }),
+        });
+        if (hashResp.ok) {
+          const versionMap = (await hashResp.json()) as Record<string, { project_id?: string }>;
+          const projectIds = Array.from(
+            new Set(
+              Object.values(versionMap || {})
+                .map((v) => v?.project_id)
+                .filter((id): id is string => typeof id === 'string' && id.length > 0)
+            )
+          );
+          if (projectIds.length > 0) {
+            const projUrl = `https://api.modrinth.com/v2/projects?ids=${encodeURIComponent(JSON.stringify(projectIds))}`;
+            const projResp = await fetch(projUrl, { headers });
+            if (projResp.ok) {
+              const projects = (await projResp.json()) as Array<{
+                id?: string;
+                slug?: string;
+                title?: string;
+                description?: string;
+                icon_url?: string;
+              }>;
+              const projById = new Map<string, ModIconLookupEntry>();
+              for (const p of projects || []) {
+                if (!p?.id || !p.icon_url) continue;
+                projById.set(p.id, {
+                  iconUrl: p.icon_url,
+                  title: p.title || undefined,
+                  description: p.description || undefined,
+                  slug: p.slug || undefined,
+                });
+              }
+              for (const u of shaItems) {
+                const pid = versionMap?.[u.sha1]?.project_id;
+                const entry = pid ? projById.get(pid) : undefined;
+                if (entry?.iconUrl) {
+                  results[u.fileName] = entry;
+                  matchedFileNames.add(u.fileName);
+                  modIconCache.set(`sha1:${u.sha1}`, entry);
+                }
+              }
+            }
+          }
+        }
+      } catch {
+        // continue to search fallback
+      }
+    }
+
+    // Step 2: Cautious Modrinth search fallback for items without SHA-1 or no hash hit (max 12 per request)
+    const fallbackItems = unresolved.filter((u) => !matchedFileNames.has(u.fileName)).slice(0, 12);
+    await Promise.all(
+      fallbackItems.map(async (u) => {
+        const query = cleanModQueryText(u.name || u.modId, u.fileName);
+        if (query.length < 2) return;
+        const targetToken = normalizeMatchToken(u.name || u.modId || query);
+        const modIdToken = normalizeMatchToken(u.modId || '');
+        const cacheKey = u.sha1 ? `sha1:${u.sha1}` : `name:${normalizeMatchToken(u.modId || u.name || u.fileName)}`;
+        try {
+          const searchUrl = `https://api.modrinth.com/v2/search?query=${encodeURIComponent(query)}&limit=5&facets=${encodeURIComponent(
+            '[["project_type:mod"]]'
+          )}`;
+          const sResp = await fetch(searchUrl, { headers });
+          if (!sResp.ok) return;
+          const sData = (await sResp.json()) as {
+            hits?: Array<{
+              slug?: string;
+              title?: string;
+              description?: string;
+              icon_url?: string;
+            }>;
+          };
+          const hits = Array.isArray(sData?.hits) ? sData.hits : [];
+          const best = hits.find((h) => {
+            if (!h?.icon_url) return false;
+            const ht = normalizeMatchToken(h.title || '');
+            const hs = normalizeMatchToken(h.slug || '');
+            if (targetToken && (ht === targetToken || hs === targetToken)) return true;
+            if (modIdToken && modIdToken.length >= 3 && (hs === modIdToken || ht === modIdToken)) return true;
+            if (targetToken.length >= 4 && (ht.includes(targetToken) || targetToken.includes(ht)) && ht.length >= 4) {
+              return true;
+            }
+            if (hs.length >= 4 && targetToken.length >= 4 && (hs.includes(targetToken) || targetToken.includes(hs))) {
+              return true;
+            }
+            return false;
+          });
+          if (best?.icon_url) {
+            const entry: ModIconLookupEntry = {
+              iconUrl: best.icon_url,
+              title: best.title || undefined,
+              description: best.description || undefined,
+              slug: best.slug || undefined,
+            };
+            results[u.fileName] = entry;
+            modIconCache.set(cacheKey, entry);
+          } else {
+            modIconCache.set(cacheKey, null);
+          }
+        } catch {
+          // ignore network errors per item
+        }
+      })
+    );
+
+    return res.json({ ok: true, results });
   });
 
   app.post('/api/instance/content/import-from-mc', (req, res) => {

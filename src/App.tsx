@@ -48,7 +48,9 @@ import { UpdateBanner, UpdatedSuccessToast, UpdateModal } from './components/Upd
 import {
   deleteInstanceContentOnHost,
   importMcModsToInstanceOnHost,
+  lookupMissingModIcons,
   mergeScannedContentIntoInstance,
+  normalizeModFileKey,
   openInstanceFolderOnHost,
   scanInstanceContentFromHost,
   toggleInstanceContentOnHost,
@@ -483,6 +485,7 @@ export default function App() {
   const [mobileExecutorConnected, setMobileExecutorConnected] = useState(false);
   const [mobileSpecs, setMobileSpecs] = useState<MobileDeviceSpecs | null>(null);
   const [executorSupportsEmbeddedLogs, setExecutorSupportsEmbeddedLogs] = useState(false);
+  const [executorVersion, setExecutorVersion] = useState(0);
   const [isMobileViewport, setIsMobileViewport] = useState(() => {
     if (typeof window === 'undefined') return false;
     const ua = window.navigator.userAgent.toLowerCase();
@@ -545,6 +548,7 @@ export default function App() {
       if (data?.ok) {
         setLocalExecutorConnected(true);
         setExecutorSupportsEmbeddedLogs(Boolean(data.supportsEmbeddedLogs));
+        setExecutorVersion(Number(data.executorVersion || 0));
         if (Array.isArray(data.installedJavaVersions)) {
           setJavaRuntimes((prev) =>
             prev.map((rt) =>
@@ -558,6 +562,7 @@ export default function App() {
     } catch {
       setLocalExecutorConnected(false);
       setExecutorSupportsEmbeddedLogs(false);
+      setExecutorVersion(0);
       return false;
     }
   };
@@ -664,6 +669,57 @@ export default function App() {
             return merged.changed ? merged.updated : item;
           })
         );
+
+        // Background icon lookup on Modrinth (SHA-1 first, then careful name fallback)
+        const existingMissing = inst.mods
+          .filter((m) => !m.iconUrl && (m.kind || 'mod') === 'mod')
+          .map((m) => ({
+            fileName: m.fileName,
+            name: m.name,
+            modId: m.slug || '',
+            kind: m.kind || 'mod',
+            iconUrl: m.iconUrl,
+          }));
+        const scanKeys = new Set(res.items.map((it) => normalizeModFileKey(it.fileName)));
+        const candidates = [
+          ...res.items.filter((it) => !it.iconUrl && (it.kind || 'mod') === 'mod'),
+          ...existingMissing.filter((m) => !scanKeys.has(normalizeModFileKey(m.fileName))),
+        ];
+        if (candidates.length > 0) {
+          void lookupMissingModIcons(candidates).then((iconMap) => {
+            const normMap = new Map<
+              string,
+              { iconUrl?: string; title?: string; description?: string; slug?: string }
+            >();
+            for (const [k, v] of Object.entries(iconMap || {})) {
+              if (v?.iconUrl) normMap.set(normalizeModFileKey(k), v);
+            }
+            if (normMap.size === 0) return;
+            setInstances((prev) =>
+              prev.map((item) => {
+                if (item.id !== inst.id) return item;
+                let changed = false;
+                const nextMods = item.mods.map((mod) => {
+                  if (mod.iconUrl) return mod;
+                  const hit = normMap.get(normalizeModFileKey(mod.fileName));
+                  if (!hit?.iconUrl) return mod;
+                  changed = true;
+                  const isGenericDesc =
+                    !mod.description ||
+                    mod.description.includes('detectado automaticamente na pasta') ||
+                    mod.description.startsWith('Adicionado manualmente');
+                  return {
+                    ...mod,
+                    iconUrl: hit.iconUrl,
+                    slug: mod.slug || hit.slug || undefined,
+                    description: isGenericDesc && hit.description ? hit.description : mod.description,
+                  };
+                });
+                return changed ? { ...item, mods: nextMods } : item;
+              })
+            );
+          });
+        }
       }
       return res;
     },
@@ -681,12 +737,11 @@ export default function App() {
   );
 
   const handleDeleteDiskContent = useCallback(
-    (inst: GameInstance, item: InstalledMod) => {
-      void deleteInstanceContentOnHost(inst, item.fileName, item.kind || 'mod', {
+    (inst: GameInstance, item: InstalledMod) =>
+      deleteInstanceContentOnHost(inst, item.fileName, item.kind || 'mod', {
         isWindowsHost,
         localExecutorConnected,
-      });
-    },
+      }),
     [isWindowsHost, localExecutorConnected]
   );
 
@@ -2578,6 +2633,7 @@ export default function App() {
               )}
               isWindowsHost={isWindowsHost}
               localExecutorConnected={localExecutorConnected}
+              executorOutdatedHint={localExecutorConnected && !isWindowsHost && executorVersion < 4}
               onScanLocalContent={handleScanLocalContent}
               onToggleDiskContent={handleToggleDiskContent}
               onDeleteDiskContent={handleDeleteDiskContent}
