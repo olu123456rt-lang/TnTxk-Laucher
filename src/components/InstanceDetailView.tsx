@@ -29,6 +29,8 @@ import {
   ScanInstanceContentResult,
   sanitizeInstanceFolderName,
 } from '../utils/localModsSync';
+import { generateWindowsDesktopInstallerBatch } from '../utils/powershellGenerator';
+import { CURRENT_APP_VERSION } from '../version';
 import { InstanceIcon } from './InstanceIcon';
 
 type DetailMainTab = 'content' | 'worlds' | 'gallery' | 'files';
@@ -667,8 +669,33 @@ export const InstanceDetailView: React.FC<InstanceDetailViewProps> = ({
           )}
 
           {executorOutdated && (
-            <div className="px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 leading-relaxed">
-              Seu conector do Windows está desatualizado e ainda não lê mods colados direto na pasta. Baixe o instalador mais recente no site oficial <strong>/download</strong> para ativar a detecção automática — ou arraste os arquivos <strong>.jar</strong> direto para a lista abaixo.
+            <div className="px-4 py-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs text-amber-200 leading-relaxed max-w-2xl">
+                Seu conector em segundo plano ainda está na versão antiga e não lê mods colados na pasta. Clique ao lado para baixar o atualizador <strong>v{CURRENT_APP_VERSION}</strong> (ele fecha o conector antigo e ativa o novo automaticamente) — ou arraste os arquivos <strong>.jar</strong> direto para a lista abaixo.
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
+                  const bat = generateWindowsDesktopInstallerBatch(origin, 'modern');
+                  const blob = new Blob([bat], { type: 'text/plain;charset=utf-8' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `Instalar-TnTxk-Launcher-v${CURRENT_APP_VERSION}.bat`;
+                  document.body.appendChild(a);
+                  a.click();
+                  document.body.removeChild(a);
+                  setTimeout(() => URL.revokeObjectURL(url), 1500);
+                  setScanMessage(
+                    `Instalar-TnTxk-Launcher-v${CURRENT_APP_VERSION}.bat baixado! Abra o arquivo para reiniciar o conector novo.`
+                  );
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Atualizar conector (v{CURRENT_APP_VERSION})</span>
+              </button>
             </div>
           )}
 

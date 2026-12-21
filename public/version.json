@@ -1,15 +1,22 @@
 {
-  "version": "2.3.7",
+  "version": "2.3.8",
   "releasedAt": "21/12/2026",
-  "title": "Atualização v2.3.7 — Reconhecimento de Mods Locais (TnTxk Novo)",
-  "summary": "O TnTxk Launcher Novo agora detecta automaticamente mods (.jar), shaders, pacotes de recursos e data packs baixados da internet e colados direto na pasta da instância.",
+  "title": "Atualização v2.3.8 — Reinício Automático do Conector Windows",
+  "summary": "Correção no instalador do TnTxk Novo para encerrar o conector antigo (v1/v2) e ativar automaticamente o novo conector v3 que lê mods colados direto na pasta.",
   "highlights": [
-    "Leitura automática das pastas mods, resourcepacks, shaderpacks e datapacks no Windows (com nome, versão e autor lidos de fabric.mod.json e mods.toml).",
-    "Botão de Escanear pasta, Abrir pasta no Explorer e suporte a arrastar e soltar arquivos .jar/.zip direto na lista de Conteúdo.",
-    "Aviso rápido quando existem mods soltos em %APPDATA%\\.minecraft\\mods com botão para importar para a instância em 1 clique.",
-    "Ativar/desativar (.disabled) e remover agora sincronizam direto com o arquivo real na pasta."
+    "O instalador Instalar-TnTxk-Launcher-v2.3.8.bat agora encerra automaticamente o conector antigo em segundo plano na porta 25595 antes de abrir o novo.",
+    "Ao abrir o atalho TnTxk Launcher, o app verifica se o conector ativo suporta leitura automática de mods e reinicia se estiver desatualizado.",
+    "Botão direto 'Atualizar conector (v2.3.8)' dentro do aviso de Conteúdo caso ainda exista um conector antigo ativo."
   ],
   "history": [
+    {
+      "version": "2.3.8",
+      "releasedAt": "21/12/2026",
+      "notes": [
+        "Instalador e atalho Windows agora substituem automaticamente o conector antigo em segundo plano pelo novo v3.",
+        "Botão rápido para baixar o atualizador direto no aviso da aba Conteúdo."
+      ]
+    },
     {
       "version": "2.3.7",
       "releasedAt": "21/12/2026",

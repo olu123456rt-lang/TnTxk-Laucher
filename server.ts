@@ -305,14 +305,13 @@ async function startServer() {
     }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     return res.json({
-      version: '2.3.7',
+      version: '2.3.8',
       releasedAt: '21/12/2026',
-      title: 'TnTxk Launcher v2.3.7 — Mods Locais no TnTxk Novo',
-      summary: 'O TnTxk Novo agora reconhece automaticamente mods .jar baixados da internet e colados direto na pasta da instância.',
+      title: 'TnTxk Launcher v2.3.8 — Conector Auto-Atualizável',
+      summary: 'Instalador e atalho Windows agora fecham automaticamente o conector antigo e ativam o novo v3 com leitura de mods locais.',
       highlights: [
-        'Leitura automática de mods, resourcepacks, shaderpacks e datapacks com metadados reais do .jar.',
-        'Suporte a arrastar e soltar, botão Abrir pasta e importação rápida de .minecraft\\mods.',
-        'Ativar/desativar (.disabled) e excluir sincronizados direto no Windows.',
+        'Substituição automática do conector antigo (v1/v2) na porta 25595 ao instalar ou abrir o atalho.',
+        'Botão direto para atualizar o conector dentro da aba Conteúdo.',
       ],
       history: [],
     });

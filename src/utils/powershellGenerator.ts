@@ -2534,6 +2534,21 @@ export function generateWindowsDesktopInstallerBatch(
     '$execCode = $raw.Substring($execIdx + $execMarker.Length).TrimStart("`r", "`n")',
     '$execPs1 = Join-Path $inst \'TnTxk-Executor.ps1\'',
     '[IO.File]::WriteAllText($execPs1, $execCode, (New-Object System.Text.UTF8Encoding $true))',
+    '# Encerra qualquer conector antigo (v1/v2) que esteja rodando em segundo plano na porta 25595',
+    'try { Invoke-WebRequest -Uri \'http://127.0.0.1:25595/__shutdown\' -UseBasicParsing -TimeoutSec 2 | Out-Null; Start-Sleep -Milliseconds 450 } catch {}',
+    'try {',
+    '  if (Get-Command \'Get-NetTCPConnection\' -ErrorAction SilentlyContinue) {',
+    '    Get-NetTCPConnection -LocalPort 25595 -State Listen -ErrorAction SilentlyContinue | ForEach-Object {',
+    '      if ($_.OwningProcess) { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }',
+    '    }',
+    '  }',
+    '} catch {}',
+    'try {',
+    '  Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { ($_.Name -match \'^powershell\\.exe$\') -and ($_.CommandLine -like \'*TnTxk-Executor*\') } | ForEach-Object {',
+    '    try { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } catch {}',
+    '  }',
+    '  Start-Sleep -Milliseconds 350',
+    '} catch {}',
     `$openPs1 = Join-Path $inst '${openPs1Name}'`,
     '$openLines = @(',
     '  \'$ErrorActionPreference = "SilentlyContinue"\',',
@@ -2542,12 +2557,24 @@ export function generateWindowsDesktopInstallerBatch(
     `  '$profileDir = Join-Path $inst "${profileFolderName}"',`,
     `  '$appUrl = "${safeAppUrl}&t=" + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()',`,
     '  \'$alive = $false\',',
-    '  \'try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:25595/ping" -UseBasicParsing -TimeoutSec 1; if ($r.StatusCode -eq 200) { $alive = $true } } catch {}\',',
+    '  \'$needRestart = $false\',',
+    '  \'try {\',',
+    '  \'  $st = Invoke-RestMethod -Uri "http://127.0.0.1:25595/status" -TimeoutSec 2\',',
+    '  \'  if ($st -and $st.ok) {\',',
+    '  \'    if ($st.supportsInstanceContentScan -eq $true -and [int]$st.executorVersion -ge 3) { $alive = $true } else { $needRestart = $true }\',',
+    '  \'  }\',',
+    '  \'} catch {}\',',
+    '  \'if ($needRestart) {\',',
+    '  \'  try { Invoke-WebRequest -Uri "http://127.0.0.1:25595/__shutdown" -UseBasicParsing -TimeoutSec 2 | Out-Null; Start-Sleep -Milliseconds 450 } catch {}\',',
+    '  \'  try { Get-NetTCPConnection -LocalPort 25595 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { if ($_.OwningProcess) { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue } } } catch {}\',',
+    '  \'  try { Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { ($_.Name -match "^powershell\\.exe$") -and ($_.CommandLine -like "*TnTxk-Executor*") } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } } catch {}\',',
+    '  \'  Start-Sleep -Milliseconds 350\',',
+    '  \'}\',',
     '  \'if (-not $alive -and (Test-Path $execPs1)) {\',',
     '  \'  $env:TNTXK_NO_OPEN_APP = "1"\',',
     '  \'  $env:TNTXK_HIDDEN = "1"\',',
     '  \'  Start-Process powershell.exe -WindowStyle Hidden -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", ("`"" + $execPs1 + "`"")) -WorkingDirectory $inst | Out-Null\',',
-    '  \'  for ($w = 0; $w -lt 12; $w++) {\',',
+    '  \'  for ($w = 0; $w -lt 16; $w++) {\',',
     '  \'    Start-Sleep -Milliseconds 250\',',
     '  \'    try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:25595/ping" -UseBasicParsing -TimeoutSec 1; if ($r.StatusCode -eq 200) { break } } catch {}\',',
     '  \'  }\',',
@@ -2737,7 +2764,7 @@ while ($Listener.IsListening) {
             break
         }
         if ($path -eq '/ping') {
-            Send-JsonResp $resp 200 @{ ok = $true; platform = 'windows'; app = 'TnTxk Executor' }
+            Send-JsonResp $resp 200 @{ ok = $true; platform = 'windows'; app = 'TnTxk Executor'; executorVersion = 3; supportsInstanceContentScan = $true }
             continue
         }
 
@@ -3075,14 +3102,16 @@ while ($Listener.IsListening) {
                 @{ kind = 'datapack'; folder = 'datapacks' }
             )
             foreach ($df in $defs) {
-                $instSub = Read-InstanceContentDir (Join-Path $instDir $df.folder) $df.kind 'instance'
+                $instSub = @(Read-InstanceContentDir (Join-Path $instDir $df.folder) $df.kind 'instance')
                 foreach ($it in $instSub) {
+                    if ($null -eq $it) { continue }
                     $k = "$($df.kind)::$(([string]$it.fileName).ToLowerInvariant() -replace '\\.disabled$', '')"
                     if ($seenKeys.Add($k)) { $allItems += $it }
                 }
                 if ($skGd -and (Test-Path $skGd)) {
-                    $skSub = Read-InstanceContentDir (Join-Path $skGd $df.folder) $df.kind 'skGameDir'
+                    $skSub = @(Read-InstanceContentDir (Join-Path $skGd $df.folder) $df.kind 'skGameDir')
                     foreach ($it in $skSub) {
+                        if ($null -eq $it) { continue }
                         $k = "$($df.kind)::$(([string]$it.fileName).ToLowerInvariant() -replace '\\.disabled$', '')"
                         if ($seenKeys.Add($k)) { $allItems += $it }
                     }
@@ -3090,8 +3119,9 @@ while ($Listener.IsListening) {
             }
 
             $mcFallback = @()
-            $mcRaw = Read-InstanceContentDir $mcModsDir 'mod' 'minecraft'
+            $mcRaw = @(Read-InstanceContentDir $mcModsDir 'mod' 'minecraft')
             foreach ($it in $mcRaw) {
+                if ($null -eq $it) { continue }
                 $k = "mod::$(([string]$it.fileName).ToLowerInvariant() -replace '\\.disabled$', '')"
                 if (-not $seenKeys.Contains($k)) { $mcFallback += $it }
             }
