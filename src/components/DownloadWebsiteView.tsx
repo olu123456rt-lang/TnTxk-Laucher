@@ -1,22 +1,45 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowRight,
+  ArrowUpRight,
+  Blocks,
   Check,
   ChevronDown,
   Copy,
+  Cpu,
   Download,
   ExternalLink,
   FolderArchive,
+  Globe,
   Laptop,
+  Layers,
+  Menu,
   Monitor,
   Package,
+  Palette,
   RefreshCw,
-  Share2,
   ShieldCheck,
   Smartphone,
   Sparkles,
   Terminal,
+  UserCheck,
+  X,
 } from 'lucide-react';
 import { TnTxkLogo } from './TnTxkLogo';
+import { LauncherPreviewFrame } from './website/LauncherPreviewFrame';
+import {
+  WebsiteBlogTab,
+  WebsiteChangelogTab,
+  WebsiteRoadmapTab,
+  WebsiteServersTab,
+} from './website/SiteSubViews';
+import {
+  FAQ_ITEMS,
+  FEATURE_GRID_ITEMS,
+  MODLOADER_PREVIEW_ITEMS,
+  ROADMAP_ITEMS,
+  SiteTab,
+} from '../data/websiteContent';
 import {
   generateWindowsDesktopInstallerBatch,
   generateWindowsExecutorBridgeScript,
@@ -35,26 +58,41 @@ interface DownloadWebsiteViewProps {
   onOpenIOSGuide: () => void;
 }
 
-const HERO_BACKDROP_URL = '/src/assets/images/tntxk_website_hero_1797602250417.jpg';
-
-const FAQ_ITEMS = [
-  {
-    q: 'Preciso ter o SKlauncher ou o Minecraft original instalados?',
-    a: 'Não. O TnTxk Launcher funciona de forma independente. Se você já usa o SKlauncher no Windows, ele reconhece sua pasta .minecraft automaticamente; se não tiver nada instalado, ele baixa o Java, o jogo e os mods sozinho.',
-  },
-  {
-    q: 'Funciona com conta Offline (pirata) e Microsoft original?',
-    a: 'Sim. Você pode entrar com sua conta Microsoft oficial ou criar quantas contas Offline quiser, escolhendo skin e capa personalizadas visíveis dentro do jogo via authlib-injector.',
-  },
-  {
-    q: 'Como funciona o download no Android (Celular)?',
-    a: 'No celular você pode instalar o atalho do TnTxk na tela inicial e baixar o pacote real .mrpack já montado com Fabric, mods leves e sua skin para abrir direto no Zalith Launcher ou PojavLauncher sem digitar comandos.',
-  },
-  {
-    q: 'Os downloads do Windows são seguros?',
-    a: 'Os scripts .bat são arquivos de texto transparentes gerados localmente para abrir a interface desktop em PowerShell ou conectar o executor do seu PC ao navegador sem janelas extras.',
-  },
+const NAV_ITEMS: { id: SiteTab; label: string }[] = [
+  { id: 'inicio', label: 'Início' },
+  { id: 'baixar', label: 'Baixar' },
+  { id: 'novidades', label: 'Novidades' },
+  { id: 'roteiro', label: 'Roteiro' },
+  { id: 'servidores', label: 'Servidores' },
+  { id: 'blog', label: 'Blog' },
 ];
+
+const FEATURE_ICON_MAP = {
+  accounts: UserCheck,
+  instances: FolderArchive,
+  mods: Blocks,
+  worlds: Layers,
+  java: Cpu,
+  servers: Globe,
+  editions: Palette,
+  transparency: ShieldCheck,
+} as const;
+
+function parseHashToTab(): SiteTab {
+  if (typeof window === 'undefined') return 'inicio';
+  const h = window.location.hash.replace(/^#/, '').toLowerCase();
+  if (
+    h === 'baixar' ||
+    h === 'novidades' ||
+    h === 'roteiro' ||
+    h === 'servidores' ||
+    h === 'blog' ||
+    h === 'inicio'
+  ) {
+    return h;
+  }
+  return 'inicio';
+}
 
 function downloadBlobFile(content: BlobPart, filename: string, mimeType = 'text/plain;charset=utf-8') {
   const blob = content instanceof Blob ? content : new Blob([content], { type: mimeType });
@@ -95,6 +133,7 @@ fi
 }
 
 export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
+  onEnterLauncher,
   onEnterClassic,
   pwaInstallable,
   pwaInstalled,
@@ -110,33 +149,22 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
     return 'windows';
   }, []);
 
+  const [activeTab, setActiveTab] = useState<SiteTab>(() => parseHashToTab());
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [platformTab, setPlatformTab] = useState<PlatformTab>(initialPlatform);
-  const [installGuideTab, setInstallGuideTab] = useState<PlatformTab>(initialPlatform);
+  const [selectedLoaderId, setSelectedLoaderId] = useState<(typeof MODLOADER_PREVIEW_ITEMS)[number]['id']>('fabric');
   const [downloadedNotice, setDownloadedNotice] = useState<string | null>(null);
   const [mrpackLoading, setMrpackLoading] = useState(false);
   const [mrpackError, setMrpackError] = useState<string | null>(null);
   const [copiedShareLink, setCopiedShareLink] = useState(false);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
-  const [heroImgFailed, setHeroImgFailed] = useState(false);
-
-  const shareUrl = useMemo(() => {
-    if (typeof window === 'undefined') return '';
-    return `${window.location.origin}/download`;
-  }, []);
-
-  const notifyDownload = (label: string) => {
-    setDownloadedNotice(label);
-    setTimeout(() => {
-      setDownloadedNotice((prev) => (prev === label ? null : prev));
-    }, 5000);
-  };
-
   const [showAdvancedConnector, setShowAdvancedConnector] = useState(false);
+
   const [latestRelease, setLatestRelease] = useState<AppVersionInfo>({
     version: CURRENT_APP_VERSION,
-    releasedAt: '20/12/2026',
+    releasedAt: '21/12/2026',
     title: `Atualização v${CURRENT_APP_VERSION}`,
-    summary: 'Versão mais recente pronta para download no Windows, Linux, macOS e Android.',
+    summary: 'Site oficial reformulado com abas completas, diretório de servidores e instaladores para TnTxk Novo e Clássico.',
     highlights: [],
     history: [],
   });
@@ -147,6 +175,28 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
   const [updatingSite, setUpdatingSite] = useState(false);
 
   const SITE_JUST_UPDATED_KEY = 'tntxk_site_just_updated_to';
+
+  const shareUrl = useMemo(() => {
+    if (typeof window === 'undefined') return '';
+    return `${window.location.origin}/download`;
+  }, []);
+
+  const navigateTab = useCallback((tab: SiteTab) => {
+    setActiveTab(tab);
+    setMobileMenuOpen(false);
+    if (typeof window !== 'undefined') {
+      const nextHash = tab === 'inicio' ? '' : `#${tab}`;
+      const nextUrl = `${window.location.pathname}${window.location.search}${nextHash}`;
+      window.history.replaceState({}, '', nextUrl);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, []);
+
+  useEffect(() => {
+    const onHashChange = () => setActiveTab(parseHashToTab());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -250,6 +300,13 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
 
   const activeVersion = latestRelease.version || CURRENT_APP_VERSION;
 
+  const notifyDownload = (label: string) => {
+    setDownloadedNotice(label);
+    setTimeout(() => {
+      setDownloadedNotice((prev) => (prev === label ? null : prev));
+    }, 5500);
+  };
+
   const handleDownloadWindowsDesktop = () => {
     if (siteUpdateAvailable) {
       void handleForceRefreshSite(activeVersion);
@@ -259,7 +316,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
     const bat = generateWindowsDesktopInstallerBatch(origin, 'modern');
     const fileName = `Instalar-TnTxk-Launcher-v${CURRENT_APP_VERSION}.bat`;
     downloadBlobFile(bat, fileName);
-    notifyDownload(`${fileName} baixado! Abra o arquivo para instalar a versão v${CURRENT_APP_VERSION} com ícone TNT na sua Área de Trabalho.`);
+    notifyDownload(`${fileName} baixado! Abra o arquivo para instalar o TnTxk Novo v${CURRENT_APP_VERSION} na Área de Trabalho.`);
   };
 
   const handleDownloadWindowsClassic = () => {
@@ -271,7 +328,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
     const bat = generateWindowsDesktopInstallerBatch(origin, 'classic');
     const fileName = `Instalar-TnTxk-Classico-v${CURRENT_APP_VERSION}.bat`;
     downloadBlobFile(bat, fileName);
-    notifyDownload(`${fileName} baixado! Instala o TnTxk Clássico v${CURRENT_APP_VERSION} em um atalho separado, sem mexer no TnTxk Novo.`);
+    notifyDownload(`${fileName} baixado! Instala o TnTxk Clássico v${CURRENT_APP_VERSION} em um atalho separado.`);
   };
 
   const handleDownloadWindowsExecutor = () => {
@@ -282,7 +339,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
     const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
     const bat = generateWindowsExecutorBridgeScript(origin);
     downloadBlobFile(bat, 'TnTxk-Executor.bat');
-    notifyDownload('TnTxk-Executor.bat baixado (opcional: conecta o launcher do navegador ao Windows).');
+    notifyDownload('TnTxk-Executor.bat baixado (conector opcional para o launcher no navegador).');
   };
 
   const handleDownloadUnixScript = () => {
@@ -291,8 +348,9 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
       return;
     }
     const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
-    downloadBlobFile(generateUnixShellLauncher(origin), `TnTxk-Launcher-v${CURRENT_APP_VERSION}.sh`, 'text/x-shellscript');
-    notifyDownload(`TnTxk-Launcher-v${CURRENT_APP_VERSION}.sh baixado. Execute com chmod +x TnTxk-Launcher-v${CURRENT_APP_VERSION}.sh && ./TnTxk-Launcher-v${CURRENT_APP_VERSION}.sh.`);
+    const fileName = `TnTxk-Launcher-v${CURRENT_APP_VERSION}.sh`;
+    downloadBlobFile(generateUnixShellLauncher(origin), fileName, 'text/x-shellscript');
+    notifyDownload(`${fileName} baixado. Execute com chmod +x ${fileName} && ./${fileName}.`);
   };
 
   const handleDownloadAndroidMrpack = async () => {
@@ -317,7 +375,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
       }
       const blob = await resp.blob();
       downloadBlobFile(blob, 'TnTxk-Mobile-1.21.4.mrpack', 'application/x-modrinth-modpack+zip');
-      notifyDownload('TnTxk-Mobile-1.21.4.mrpack baixado. Importe esse arquivo dentro do Zalith ou PojavLauncher.');
+      notifyDownload('TnTxk-Mobile-1.21.4.mrpack baixado. Importe no Zalith Launcher ou PojavLauncher.');
     } catch (err) {
       setMrpackError(err instanceof Error ? err.message : 'Erro ao montar o pacote para Android.');
     } finally {
@@ -331,1006 +389,1032 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
       setCopiedShareLink(true);
       setTimeout(() => setCopiedShareLink(false), 2200);
     } catch {
-      // Fallback ignored if clipboard blocked
+      // ignore clipboard restriction
     }
   };
 
-  const handlePrimaryHeroAction = () => {
-    if (platformTab === 'android') {
-      if (!pwaInstalled && pwaInstallable) {
-        onTriggerPwaInstall();
-      } else {
-        document.getElementById('baixar')?.scrollIntoView({ behavior: 'smooth' });
-      }
-      return;
-    }
-    if (platformTab === 'unix') {
-      handleDownloadUnixScript();
-      return;
-    }
-    handleDownloadWindowsDesktop();
-  };
+  const activeLoader =
+    MODLOADER_PREVIEW_ITEMS.find((m) => m.id === selectedLoaderId) || MODLOADER_PREVIEW_ITEMS[1];
 
-  const heroPrimaryLabel =
-    siteUpdateAvailable
-      ? `Atualizar site para v${activeVersion}`
-      : platformTab === 'android'
-      ? !pwaInstalled && pwaInstallable
-        ? 'Instalar App no Celular'
-        : 'Baixar Pacote Android (.mrpack)'
-      : platformTab === 'unix'
-      ? `Baixar para Linux / macOS (v${activeVersion})`
-      : `Baixar Instalador Windows (v${activeVersion})`;
+  const latestHighlights =
+    latestRelease.highlights && latestRelease.highlights.length > 0
+      ? latestRelease.highlights
+      : latestRelease.history?.[0]?.notes || [latestRelease.summary];
+
+  const roadmapPreview = ROADMAP_ITEMS.slice(0, 5);
 
   return (
-    <div className="min-h-screen bg-[#090a0f] text-slate-100 flex flex-col selection:bg-red-500/30">
-      {/* Top Bar: Strict 3-zone contract */}
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#090a0f]/90 backdrop-blur-md">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
-          <a
-            href="#topo"
-            onClick={(e) => {
-              e.preventDefault();
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            className="flex items-center gap-2.5 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 rounded-lg"
+    <div className="min-h-screen bg-[#06070c] text-[#f4f4f8] flex flex-col selection:bg-[#7c6cf0]/40 selection:text-white relative overflow-x-clip">
+      {/* Subtle Cosmic Backdrop Glows */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0"
+        style={{
+          backgroundImage:
+            'radial-gradient(ellipse 65% 45% at 50% -10%, rgba(124, 108, 240, 0.2), transparent 70%), radial-gradient(ellipse 40% 35% at 15% 20%, rgba(37, 99, 235, 0.12), transparent 70%), radial-gradient(ellipse 35% 30% at 88% 35%, rgba(124, 108, 240, 0.1), transparent 70%)',
+        }}
+      />
+
+      {/* Sticky Single-Row Header */}
+      <header className="sticky top-0 z-40 h-16 border-b border-white/[0.08] bg-[#06070c]/85 backdrop-blur-xl">
+        <div className="max-w-6xl h-full mx-auto px-4 sm:px-6 flex items-center justify-between gap-4">
+          <button
+            type="button"
+            onClick={() => navigateTab('inicio')}
+            className="flex items-center gap-2.5 shrink-0 cursor-pointer"
           >
-            <TnTxkLogo size={32} roundedClass="rounded-lg" />
-            <span className="font-display text-lg font-bold tracking-tight text-white">
+            <TnTxkLogo size={30} roundedClass="rounded-lg" />
+            <span className="font-display font-bold text-base text-white tracking-tight whitespace-nowrap">
               TnTxk Launcher
             </span>
-          </a>
+          </button>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-300">
-            <a
-              href="#baixar"
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Baixar
-            </a>
-            <a
-              href="#novidades"
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Novidades
-            </a>
-            <a
-              href="#recursos"
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Recursos
-            </a>
-            <a
-              href="#instalacao"
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Instalação
-            </a>
-            <a
-              href="#duvidas"
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Dúvidas
-            </a>
+          {/* Desktop Navigation */}
+          <nav aria-label="Navegação principal do site" className="hidden lg:flex items-center gap-1">
+            {NAV_ITEMS.map((item) => {
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => navigateTab(item.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-white/[0.09] text-white'
+                      : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
           </nav>
 
-          <div className="flex items-center shrink-0">
-            <a
-              href="#baixar"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#e5484d] hover:bg-[#dc3b40] text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
-            >
-              <Download className="w-4 h-4" />
-              <span>Baixar v{activeVersion}</span>
-            </a>
-          </div>
-        </div>
-      </header>
-
-      {siteUpdateAvailable && (
-        <div className="sticky top-16 z-30 border-b border-emerald-500/30 bg-emerald-950/95 backdrop-blur-md">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 text-xs sm:text-sm text-emerald-100">
-              <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span>
-                <strong className="text-white">Nova atualização disponível: v{latestRelease.version}</strong>
-                {latestRelease.releasedAt ? ` (${latestRelease.releasedAt})` : ''} — atualize o site para baixar a versão mais recente.
-              </span>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <a
-                href="#novidades"
-                className="px-3 py-1.5 rounded-lg border border-emerald-400/30 hover:border-emerald-300/60 text-xs font-semibold text-emerald-100 transition-colors whitespace-nowrap"
-              >
-                Ver o que atualizou
-              </a>
+          {/* Header Actions */}
+          <div className="flex items-center gap-2 shrink-0">
+            {onEnterClassic && (
               <button
                 type="button"
+                onClick={onEnterClassic}
+                className="hidden sm:inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-white/[0.05] whitespace-nowrap transition-colors cursor-pointer"
+              >
+                Clássico
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => navigateTab('baixar')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#7c6cf0] hover:bg-[#6d5ce8] text-white text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Baixar</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label={mobileMenuOpen ? 'Fechar menu' : 'Abrir menu'}
+              aria-expanded={mobileMenuOpen}
+              className="lg:hidden p-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/[0.06] cursor-pointer"
+            >
+              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile Dropdown Navigation */}
+        {mobileMenuOpen && (
+          <div className="lg:hidden border-b border-white/[0.08] bg-[#0b0d14] px-4 py-3 space-y-1">
+            {NAV_ITEMS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => navigateTab(item.id)}
+                className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+                  activeTab === item.id
+                    ? 'bg-[#7c6cf0]/20 text-white'
+                    : 'text-slate-300 hover:bg-white/[0.05]'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+            <div className="pt-2 border-t border-white/[0.08] flex flex-wrap gap-2">
+              {onEnterLauncher && (
+                <button
+                  type="button"
+                  onClick={onEnterLauncher}
+                  className="px-3 py-2 rounded-lg bg-white/[0.06] text-xs font-semibold text-white cursor-pointer"
+                >
+                  Abrir TnTxk Novo
+                </button>
+              )}
+              {onEnterClassic && (
+                <button
+                  type="button"
+                  onClick={onEnterClassic}
+                  className="px-3 py-2 rounded-lg bg-white/[0.06] text-xs font-semibold text-sky-300 cursor-pointer"
+                >
+                  Abrir TnTxk Clássico
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </header>
+
+      {/* Auto-Update & Download Notification Banners */}
+      <div className="relative z-20">
+        {siteUpdateAvailable && (
+          <div className="border-b border-[#7c6cf0]/35 bg-[#121126]">
+            <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 text-xs sm:text-sm text-indigo-100">
+                <Sparkles className="w-4 h-4 text-[#a599ff] shrink-0 mt-0.5" />
+                <span>
+                  Nova versão <strong>v{activeVersion}</strong> disponível. Atualize o site antes de baixar para pegar o instalador mais recente.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleForceRefreshSite(activeVersion)}
                 disabled={updatingSite}
-                onClick={() => void handleForceRefreshSite(latestRelease.version)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-70 text-[#090a0f] text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#7c6cf0] hover:bg-[#6d5ce8] text-white text-xs font-semibold whitespace-nowrap disabled:opacity-60 cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${updatingSite ? 'animate-spin' : ''}`} />
                 <span>{updatingSite ? 'Atualizando...' : 'Atualizar site agora'}</span>
               </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {!siteUpdateAvailable && siteJustUpdatedVersion && (
-        <div className="sticky top-16 z-30 border-b border-emerald-500/30 bg-emerald-950/90 backdrop-blur-md">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-xs sm:text-sm text-emerald-100">
-              <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span>
-                <strong className="text-white">Site atualizado para a v{siteJustUpdatedVersion}!</strong>{' '}
-                Você já pode baixar o instalador mais recente abaixo.
-              </span>
+        {siteJustUpdatedVersion && !siteUpdateAvailable && (
+          <div className="border-b border-emerald-500/25 bg-emerald-950/35">
+            <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 text-xs text-emerald-200">
+              <div className="flex items-center gap-2">
+                <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>
+                  Site atualizado com sucesso para a versão <strong>v{siteJustUpdatedVersion}</strong>.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSiteJustUpdatedVersion(null)}
+                aria-label="Fechar aviso"
+                className="text-emerald-300 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setSiteJustUpdatedVersion(null)}
-              className="text-xs font-semibold text-emerald-200 hover:text-white transition-colors cursor-pointer"
-            >
-              Fechar
-            </button>
           </div>
-        </div>
-      )}
+        )}
 
-      <main id="topo" className="flex-1">
-        {/* Hero Section */}
-        <section className="relative overflow-hidden border-b border-white/10">
-          {!heroImgFailed && (
-            <img
-              src={HERO_BACKDROP_URL}
-              alt="Cenário voxel TnTxk Launcher"
-              referrerPolicy="no-referrer"
-              onError={() => setHeroImgFailed(true)}
-              className="absolute inset-0 w-full h-full object-cover opacity-35"
-            />
-          )}
-          <div className="absolute inset-0 bg-gradient-to-b from-[#090a0f]/75 via-[#090a0f]/82 to-[#090a0f]" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#090a0f] via-[#090a0f]/75 to-transparent" />
+        {downloadedNotice && (
+          <div className="border-b border-sky-500/25 bg-sky-950/40">
+            <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 text-xs text-sky-100">
+              <div className="flex items-center gap-2">
+                <Download className="w-4 h-4 text-sky-400 shrink-0" />
+                <span>{downloadedNotice}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDownloadedNotice(null)}
+                aria-label="Fechar notificação"
+                className="text-sky-300 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
 
-          <div className="relative max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
-              {/* Left Proposition */}
-              <div className="lg:col-span-7 flex flex-col justify-center space-y-6">
-                <div className="text-xs sm:text-sm text-slate-300 font-medium tracking-wide">
-                  <span>TnTxk Launcher</span>
-                  <span className="mx-2 text-slate-500">·</span>
-                  <span className="text-emerald-300 font-semibold font-mono tabular-nums">v{activeVersion}</span>
-                  <span className="mx-2 text-slate-500">·</span>
-                  <span>Criado por luigifgiko</span>
-                  <span className="mx-2 text-slate-500">·</span>
-                  <span>Windows, Linux, macOS e Android</span>
-                </div>
+      {/* Main Content */}
+      <main className="relative z-10 flex-1">
+        {activeTab === 'inicio' && (
+          <>
+            {/* Cosmic Hero Section */}
+            <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-14 sm:pt-20 pb-14 sm:pb-20">
+              <div className="max-w-3xl mx-auto text-center space-y-6">
+                <button
+                  type="button"
+                  onClick={() => navigateTab('novidades')}
+                  className="inline-flex items-center gap-2 text-xs font-mono text-slate-300 hover:text-white transition-colors cursor-pointer"
+                >
+                  <span className="text-[#a599ff] font-semibold tabular-nums">v{activeVersion}</span>
+                  <span className="text-slate-600">·</span>
+                  <span>Novo site + TnTxk Clássico disponíveis</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-[#a599ff]" />
+                </button>
 
-                <h1 className="font-display text-[clamp(2.25rem,4.2vw,3.75rem)] font-bold leading-[1.06] tracking-tight text-white text-balance">
-                  Baixe o TnTxk Launcher para jogar Minecraft Java.
+                <h1
+                  className="font-display font-bold text-white tracking-tight text-balance leading-[1.08]"
+                  style={{ fontSize: 'clamp(2.25rem, 5vw, 3.85rem)' }}
+                >
+                  Jogue Minecraft Java do seu jeito — mais rápido, mais limpo
                 </h1>
 
-                <p className="text-base sm:text-lg text-slate-300 max-w-2xl leading-relaxed">
-                  Inicie qualquer versão da 1.0 à 1.21.11+ com contas Offline ou Microsoft, instale mods do Modrinth e CurseForge em segundos e gerencie skins e capas sem complicação.
+                <p className="text-sm sm:text-base text-slate-400 max-w-xl mx-auto leading-relaxed">
+                  Um launcher em português criado por <span className="text-slate-200 font-medium">luigifgiko</span>, com suporte a contas Offline e Microsoft, modpacks em 1 clique e duas edições oficiais: Novo e Clássico.
                 </p>
 
-                <div className="flex flex-wrap items-center gap-3 pt-1">
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                   <button
                     type="button"
-                    onClick={handlePrimaryHeroAction}
-                    className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-xl bg-[#e5484d] hover:bg-[#dc3b40] text-white text-sm font-bold shadow-lg shadow-red-950/40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    onClick={() => navigateTab('baixar')}
+                    className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#7c6cf0] hover:bg-[#6d5ce8] text-white text-sm font-semibold transition-colors cursor-pointer"
                   >
                     <Download className="w-4 h-4" />
-                    <span>{heroPrimaryLabel}</span>
+                    <span>Baixar agora</span>
                   </button>
-
-                  <a
-                    href="#baixar"
-                    className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl bg-[#13141d] hover:bg-[#1b1d29] border border-white/15 text-slate-100 text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
-                  >
-                    Ver todas as plataformas
-                  </a>
-
-                  <button
-                    type="button"
-                    onClick={handleCopyShareUrl}
-                    className="inline-flex items-center gap-2 px-4 py-3.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/[0.06] text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    title="Copiar link desta página de download"
-                  >
-                    {copiedShareLink ? (
-                      <>
-                        <Check className="w-4 h-4 text-emerald-400" />
-                        <span className="text-emerald-300">Link copiado</span>
-                      </>
-                    ) : (
-                      <>
-                        <Share2 className="w-4 h-4" />
-                        <span>Copiar link do site</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-
-                {downloadedNotice && (
-                  <div className="p-3.5 rounded-xl bg-emerald-950/70 border border-emerald-500/35 text-xs sm:text-sm text-emerald-200 flex items-center gap-2.5 max-w-xl">
-                    <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span>{downloadedNotice}</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Right TNT Emblem Card */}
-              <div className="lg:col-span-5 flex items-center">
-                <div className="w-full rounded-2xl bg-[#13141d]/95 border border-white/12 p-7 sm:p-8 flex flex-col items-center text-center space-y-6">
-                  <div className="relative">
-                    <div className="absolute -inset-4 rounded-3xl bg-red-600/15 blur-2xl pointer-events-none" />
-                    <TnTxkLogo size={140} roundedClass="rounded-2xl relative shadow-2xl" />
-                  </div>
-
-                  <div className="space-y-1">
-                    <div className="font-display text-xl font-bold text-white">
-                      Emblema Oficial TnTxk
-                    </div>
-                    <p className="text-xs sm:text-sm text-slate-400">
-                      Identidade visual do launcher para desktop e celular
-                    </p>
-                  </div>
-
-                  <div className="w-full border-t border-white/10 pt-4 grid grid-cols-2 gap-4 text-left text-xs">
-                    <div>
-                      <div className="text-slate-400">Versões suportadas</div>
-                      <div className="text-white font-semibold tabular-nums mt-0.5">1.0 até 1.21.11+</div>
-                    </div>
-                    <div>
-                      <div className="text-slate-400">Mod Loaders</div>
-                      <div className="text-white font-semibold mt-0.5">Fabric · Forge · NeoForge</div>
-                    </div>
-                    <div>
-                      <div className="text-slate-400">Contas</div>
-                      <div className="text-white font-semibold mt-0.5">Offline e Microsoft</div>
-                    </div>
-                    <div>
-                      <div className="text-slate-400">Autor</div>
-                      <div className="text-white font-semibold mt-0.5">luigifgiko</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Section 01: Downloads by Platform */}
-        <section id="baixar" className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20 space-y-8">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-            <div className="space-y-2 max-w-2xl">
-              <div className="text-xs font-semibold text-red-400 tracking-wide">
-                01. Central de Downloads
-              </div>
-              <h2 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight text-balance">
-                Escolha o instalador para o seu dispositivo
-              </h2>
-              <p className="text-sm sm:text-base text-slate-400">
-                Baixe a versão dedicada para computador ou o pacote pronto para jogar no celular Android.
-              </p>
-            </div>
-
-            {/* Platform Switcher */}
-            <div
-              role="tablist"
-              aria-label="Selecionar sistema operacional"
-              className="inline-flex items-center p-1 rounded-xl bg-[#13141d] border border-white/10 self-start"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={platformTab === 'windows'}
-                onClick={() => setPlatformTab('windows')}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  platformTab === 'windows'
-                    ? 'bg-[#e5484d] text-white'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Monitor className="w-4 h-4" />
-                <span>Windows</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={platformTab === 'android'}
-                onClick={() => setPlatformTab('android')}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  platformTab === 'android'
-                    ? 'bg-[#e5484d] text-white'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Smartphone className="w-4 h-4" />
-                <span>Celular (Android)</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={platformTab === 'unix'}
-                onClick={() => setPlatformTab('unix')}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  platformTab === 'unix'
-                    ? 'bg-[#e5484d] text-white'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Laptop className="w-4 h-4" />
-                <span>Linux & macOS</span>
-              </button>
-            </div>
-          </div>
-
-          {platformTab === 'windows' && (
-            <div className="space-y-4">
-              <div className="rounded-2xl bg-[#13141d] border border-white/12 p-7 sm:p-9 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
-                <div className="space-y-3 max-w-2xl">
-                  <div className="text-xs text-slate-400">
-                    Windows 10 / 11 (64-bit) · Painel Completo · Janela Própria (sem abas)
-                  </div>
-                  <h3 className="font-display text-2xl font-bold text-white">
-                    Instalador TnTxk Launcher (Área de Trabalho)
-                  </h3>
-                  <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-                    Instala exatamente <strong className="text-white">este painel completo</strong> — com <strong className="text-white">Modrinth, CurseForge, capas, skins, amigos e biblioteca</strong> — em uma janela própria de aplicativo com o ícone <strong className="text-white">TNT</strong> na sua Área de Trabalho, já ligado ao executor Java invisível em segundo plano.
-                  </p>
-                  <div className="pt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400 font-mono tabular-nums">
-                    <span className="text-emerald-300 font-semibold">
-                      Versão mais recente: v{activeVersion} ({latestRelease.releasedAt})
-                    </span>
-                    <span className="text-slate-600">·</span>
-                    <span>Arquivo: Instalar-TnTxk-Launcher-v{activeVersion}.bat</span>
-                  </div>
-                  <div className="pt-1 flex flex-wrap items-center gap-3">
-                    <button
-                      type="button"
-                      disabled={checkingUpdate}
-                      onClick={() => void checkLatestVersion(true)}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white transition-colors cursor-pointer disabled:opacity-60"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
-                      <span>{checkingUpdate ? 'Verificando...' : 'Verificar se há nova atualização'}</span>
-                    </button>
-                    {updateCheckStatus && (
-                      <span className="text-xs text-emerald-300">{updateCheckStatus}</span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex flex-col items-stretch sm:items-start lg:items-end gap-2.5 shrink-0">
-                  <button
-                    type="button"
-                    disabled={updatingSite}
-                    onClick={handleDownloadWindowsDesktop}
-                    className="inline-flex items-center justify-center gap-2.5 px-7 py-4 rounded-xl bg-[#e5484d] hover:bg-[#dc3b40] disabled:opacity-70 text-white text-sm sm:text-base font-bold shadow-lg shadow-red-950/40 transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    {siteUpdateAvailable ? (
-                      <RefreshCw className={`w-5 h-5 ${updatingSite ? 'animate-spin' : ''}`} />
-                    ) : (
-                      <Download className="w-5 h-5" />
-                    )}
-                    <span>
-                      {siteUpdateAvailable
-                        ? `Atualizar site para baixar v${activeVersion}`
-                        : `Baixar TnTxk v${activeVersion}`}
-                    </span>
-                  </button>
-                  <span className="text-[11px] text-slate-400">
-                    {siteUpdateAvailable
-                      ? 'Recarrega o site para garantir o instalador mais recente'
-                      : 'Instala sozinho e cria atalho com ícone TNT'}
-                  </span>
-                </div>
-              </div>
-
-              {/* Classic / Old Edition Card */}
-              <div className="rounded-2xl bg-[#13141d] border border-white/12 p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                <div className="flex flex-col sm:flex-row sm:items-center gap-5 max-w-2xl">
-                  <div className="w-28 h-20 rounded-xl overflow-hidden border border-white/10 shrink-0 bg-sky-900">
-                    <img
-                      src="/src/assets/images/classic_launcher_bg_1797858639925.jpg"
-                      alt="Prévia do TnTxk Launcher Clássico"
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <div className="text-xs text-slate-400">
-                      Edição Antiga (Clássica) · Visual Claro/Escuro · Lado a lado com o Novo
-                    </div>
-                    <h3 className="font-display text-xl font-bold text-white">
-                      TnTxk Launcher Clássico (v{activeVersion})
-                    </h3>
-                    <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                      Prefere o visual simples e tradicional? Baixe a edição <strong className="text-white">Clássica</strong> com tela de login Online/Offline, barra lateral de instalações, botão <strong className="text-white">JOGAR</strong> fixo e abas de Mods/Modpacks/Shaders. Cria um atalho próprio (<span className="font-mono text-slate-200">TnTxk Classico</span>) sem substituir o Novo.
-                    </p>
-                    <div className="text-[11px] text-slate-400 font-mono tabular-nums">
-                      Arquivo: Instalar-TnTxk-Classico-v{activeVersion}.bat
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-2.5 shrink-0">
-                  <button
-                    type="button"
-                    disabled={updatingSite}
-                    onClick={handleDownloadWindowsClassic}
-                    className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-[#2563eb] hover:bg-[#1d4ed8] disabled:opacity-70 text-white text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>Baixar Clássico v{activeVersion}</span>
-                  </button>
-                  {onEnterClassic && (
+                  {onEnterClassic ? (
                     <button
                       type="button"
                       onClick={onEnterClassic}
-                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#1b1d29] hover:bg-[#232636] border border-white/10 text-xs font-semibold text-slate-200 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] text-white text-sm font-semibold transition-colors cursor-pointer"
                     >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      <span>Abrir Clássico no navegador</span>
+                      <span>Abrir edição Clássica</span>
+                      <ArrowUpRight className="w-4 h-4 text-slate-400" />
                     </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="rounded-xl bg-[#13141d]/70 border border-white/10 overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setShowAdvancedConnector((v) => !v)}
-                  className="w-full px-5 py-3 flex items-center justify-between text-xs font-medium text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
-                >
-                  <span>Opcional: baixar conector para usar o launcher pela versão web</span>
-                  <ChevronDown
-                    className={`w-4 h-4 transition-transform ${showAdvancedConnector ? 'rotate-180' : ''}`}
-                  />
-                </button>
-                {showAdvancedConnector && (
-                  <div className="px-5 pb-4 pt-1 border-t border-white/10 flex flex-wrap items-center justify-between gap-4">
-                    <p className="text-xs text-slate-400 max-w-xl">
-                      Use este arquivo apenas se preferir clicar em Jogar dentro do navegador em vez de usar o aplicativo da Área de Trabalho.
-                    </p>
+                  ) : (
                     <button
                       type="button"
-                      onClick={handleDownloadWindowsExecutor}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#1b1d29] hover:bg-[#232636] border border-white/15 text-xs font-semibold text-white transition-colors whitespace-nowrap cursor-pointer"
+                      onClick={() => navigateTab('servidores')}
+                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] text-white text-sm font-semibold transition-colors cursor-pointer"
                     >
-                      <Terminal className="w-3.5 h-3.5 text-red-400" />
-                      <span>Baixar Conector Web (TnTxk-Executor.bat)</span>
+                      <span>Explorar servidores</span>
                     </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {platformTab === 'android' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="rounded-2xl bg-[#13141d] border border-white/10 p-6 sm:p-8 flex flex-col justify-between space-y-6">
-                <div className="space-y-3">
-                  <div className="text-xs text-slate-400">
-                    Android · Pacote Real + Aplicativo com Logo TNT
-                  </div>
-                  <h3 className="font-display text-xl font-bold text-white">
-                    Pacote Minecraft Real (.mrpack)
-                  </h3>
-                  <p className="text-sm text-slate-300 leading-relaxed">
-                    Gera e baixa o arquivo completo do Minecraft 1.21.4 Fabric com mods de otimização (Sodium, Lithium, FerriteCore) e configurações leves para importar direto no Zalith ou PojavLauncher sem digitar comandos.
-                  </p>
-                  {mrpackError && (
-                    <p className="text-xs text-red-400">{mrpackError}</p>
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="text-xs text-slate-500 pt-1">
+                  Windows, Android, Linux e macOS · Sem anúncios invasivos
+                </div>
+              </div>
+
+              {/* Interactive Dual-Edition Preview Frame */}
+              <div className="mt-12 sm:mt-16 max-w-5xl mx-auto">
+                <LauncherPreviewFrame
+                  version={activeVersion}
+                  onOpenModern={onEnterLauncher}
+                  onOpenClassic={onEnterClassic}
+                />
+              </div>
+            </section>
+
+            {/* Asymmetric Feature Bento */}
+            <section className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20 border-t border-white/[0.06]">
+              <div className="max-w-2xl space-y-3 mb-10">
+                <div className="text-xs font-mono uppercase tracking-widest text-[#a599ff]">
+                  Por dentro do launcher
+                </div>
+                <h2 className="font-display text-2xl sm:text-4xl font-bold text-white tracking-tight text-balance">
+                  Gerencie mods, versões e Java sem dor de cabeça
+                </h2>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                {/* Wide Marquee Card: Modloaders */}
+                <div className="lg:col-span-7 p-6 sm:p-8 rounded-2xl bg-[#0e1018] border border-white/[0.08] flex flex-col justify-between gap-6">
+                  <div className="space-y-2.5">
+                    <h3 className="font-display text-xl sm:text-2xl font-bold text-white">
+                      Modloaders embutidos
+                    </h3>
+                    <p className="text-sm text-slate-400 leading-relaxed max-w-lg">
+                      Escolha a base de qualquer instalação direto no editor — da versão clássica 1.0 até a 1.21.11+, sem baixar instaladores avulsos.
+                    </p>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div
+                      role="tablist"
+                      aria-label="Selecionar modloader"
+                      className="flex flex-wrap gap-2"
+                    >
+                      {MODLOADER_PREVIEW_ITEMS.map((loader) => {
+                        const selected = loader.id === selectedLoaderId;
+                        return (
+                          <button
+                            key={loader.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={selected}
+                            onClick={() => setSelectedLoaderId(loader.id)}
+                            className={`px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                              selected
+                                ? 'bg-[#7c6cf0]/20 border-[#7c6cf0]/55 text-white'
+                                : 'bg-white/[0.03] border-white/[0.08] text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            {loader.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="p-4 rounded-xl bg-[#090b12] border border-white/[0.07] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="text-sm font-semibold text-white">{activeLoader.name}</div>
+                        <div className="text-xs text-slate-400 leading-relaxed">
+                          {activeLoader.detail}
+                        </div>
+                      </div>
+                      <span className="font-mono text-xs text-[#a599ff] shrink-0 tabular-nums">
+                        {activeLoader.sampleVer}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Stacked Companion Cards */}
+                <div className="lg:col-span-5 grid grid-cols-1 gap-5">
+                  <div className="p-6 rounded-2xl bg-[#0e1018] border border-white/[0.08] space-y-2.5">
+                    <Package className="w-5 h-5 text-sky-400" />
+                    <h3 className="font-display text-lg font-bold text-white">
+                      Modpacks em 1 clique
+                    </h3>
+                    <p className="text-sm text-slate-400 leading-relaxed">
+                      Pesquise projetos reais do Modrinth e CurseForge e monte pacotes completos — ou exporte em <span className="font-mono text-slate-200">.mrpack</span> para o celular.
+                    </p>
+                  </div>
+
+                  <div className="p-6 rounded-2xl bg-[#0e1018] border border-white/[0.08] space-y-2.5">
+                    <Cpu className="w-5 h-5 text-emerald-400" />
+                    <h3 className="font-display text-lg font-bold text-white">
+                      Java automático com reparo
+                    </h3>
+                    <p className="text-sm text-slate-400 leading-relaxed">
+                      Verifica automaticamente o Java certo (8, 17 ou 21) e repara arquivos corrompidos como <span className="font-mono text-slate-200">lib\jvm.cfg</span> antes de abrir o jogo.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* 8-Feature Grid */}
+            <section className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20 border-t border-white/[0.06]">
+              <div className="max-w-2xl space-y-3 mb-10">
+                <div className="text-xs font-mono uppercase tracking-widest text-[#a599ff]">
+                  Recursos completos
+                </div>
+                <h2 className="font-display text-2xl sm:text-4xl font-bold text-white tracking-tight text-balance">
+                  Tudo o que você precisa para jogar do seu jeito
+                </h2>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {FEATURE_GRID_ITEMS.map((feat) => {
+                  const Icon = FEATURE_ICON_MAP[feat.id];
+                  return (
+                    <div
+                      key={feat.id}
+                      className="p-5 rounded-2xl bg-[#0e1018] border border-white/[0.07] space-y-3"
+                    >
+                      <div className="w-9 h-9 rounded-lg bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-[#b7adff]">
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <h3 className="font-display text-base font-bold text-white">{feat.title}</h3>
+                      <p className="text-xs text-slate-400 leading-relaxed">{feat.description}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Roadmap Preview Timeline */}
+            <section className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20 border-t border-white/[0.06]">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+                <div className="space-y-2 max-w-xl">
+                  <div className="text-xs font-mono uppercase tracking-widest text-[#a599ff]">
+                    Evolução contínua
+                  </div>
+                  <h2 className="font-display text-2xl sm:text-4xl font-bold text-white tracking-tight">
+                    Nosso roteiro de desenvolvimento
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigateTab('roteiro')}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#a599ff] hover:text-white self-start sm:self-auto whitespace-nowrap cursor-pointer"
+                >
+                  <span>Ver roteiro completo</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="relative pl-6 border-l border-white/[0.1] space-y-6">
+                {roadmapPreview.map((item) => (
+                  <div key={item.id} className="relative">
+                    <span
+                      aria-hidden="true"
+                      className={`absolute -left-[29px] top-1.5 w-2.5 h-2.5 rounded-full border-2 border-[#06070c] ${
+                        item.status === 'lancado'
+                          ? 'bg-emerald-400'
+                          : item.status === 'andamento'
+                            ? 'bg-sky-400'
+                            : 'bg-amber-400'
+                      }`}
+                    />
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <h3 className="font-display text-base sm:text-lg font-bold text-white">
+                        {item.title}
+                      </h3>
+                      <span className="text-xs font-mono text-slate-400">{item.versionOrEta}</span>
+                    </div>
+                    <p className="text-sm text-slate-400 mt-1 max-w-2xl leading-relaxed">
+                      {item.description}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* 3-Platform Ready CTA */}
+            <section className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20 border-t border-white/[0.06]">
+              <div className="p-7 sm:p-10 rounded-3xl bg-gradient-to-br from-[#121324] via-[#0d0f18] to-[#0a0c13] border border-white/[0.1] space-y-8">
+                <div className="max-w-2xl space-y-2.5">
+                  <h2 className="font-display text-2xl sm:text-4xl font-bold text-white tracking-tight text-balance">
+                    Pronto para montar sua configuração?
+                  </h2>
+                  <p className="text-sm text-slate-400 leading-relaxed">
+                    Baixe o TnTxk Launcher v{activeVersion} para sua plataforma. No Windows, você pode instalar o Novo, o Clássico ou os dois juntos.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <button
                     type="button"
-                    disabled={mrpackLoading}
-                    onClick={handleDownloadAndroidMrpack}
-                    className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#e5484d] hover:bg-[#dc3b40] disabled:opacity-60 text-white text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
+                    onClick={() => {
+                      setPlatformTab('windows');
+                      navigateTab('baixar');
+                    }}
+                    className="p-5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.07] border border-white/[0.09] text-left space-y-2 transition-colors cursor-pointer"
                   >
-                    <FolderArchive className="w-4 h-4" />
-                    <span>{mrpackLoading ? 'Gerando .mrpack...' : 'Baixar Pacote Real (.mrpack)'}</span>
+                    <Monitor className="w-5 h-5 text-[#a599ff]" />
+                    <div className="font-display text-base font-bold text-white">Windows</div>
+                    <div className="text-xs text-slate-400 leading-relaxed">
+                      Instaladores .bat para TnTxk Novo e TnTxk Clássico.
+                    </div>
                   </button>
 
-                  {!pwaInstalled && pwaInstallable && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPlatformTab('android');
+                      navigateTab('baixar');
+                    }}
+                    className="p-5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.07] border border-white/[0.09] text-left space-y-2 transition-colors cursor-pointer"
+                  >
+                    <Smartphone className="w-5 h-5 text-emerald-400" />
+                    <div className="font-display text-base font-bold text-white">Android (Celular)</div>
+                    <div className="text-xs text-slate-400 leading-relaxed">
+                      Atalho na tela inicial e pacote .mrpack para Zalith / Pojav.
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPlatformTab('unix');
+                      navigateTab('baixar');
+                    }}
+                    className="p-5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.07] border border-white/[0.09] text-left space-y-2 transition-colors cursor-pointer"
+                  >
+                    <Laptop className="w-5 h-5 text-sky-400" />
+                    <div className="font-display text-base font-bold text-white">Linux & macOS</div>
+                    <div className="text-xs text-slate-400 leading-relaxed">
+                      Script .sh rápido que detecta o Java e abre o launcher.
+                    </div>
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            {/* FAQ Section */}
+            <section className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20 border-t border-white/[0.06]">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
+                <div className="lg:col-span-5 space-y-4">
+                  <div className="text-xs font-mono uppercase tracking-widest text-[#a599ff]">
+                    Dúvidas frequentes
+                  </div>
+                  <h2 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight text-balance">
+                    Perguntas comuns antes de baixar
+                  </h2>
+                  <p className="text-sm text-slate-400 leading-relaxed">
+                    Envie o link deste site para seus amigos para todo mundo instalar a mesma versão.
+                  </p>
+
+                  <div className="p-4 rounded-xl bg-[#0e1018] border border-white/[0.08] space-y-2.5">
+                    <div className="text-xs font-semibold text-slate-300">Link oficial de download</div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        readOnly
+                        value={shareUrl}
+                        aria-label="Link oficial de download"
+                        className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-[#06070c] border border-white/[0.09] text-xs font-mono text-slate-200 select-all"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleCopyShareUrl}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#7c6cf0] hover:bg-[#6d5ce8] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        {copiedShareLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                        <span>{copiedShareLink ? 'Copiado' : 'Copiar'}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-7 divide-y divide-white/[0.08] rounded-2xl bg-[#0e1018] border border-white/[0.08] overflow-hidden self-start">
+                  {FAQ_ITEMS.map((item, idx) => {
+                    const isOpen = openFaqIdx === idx;
+                    return (
+                      <div key={item.q}>
+                        <button
+                          type="button"
+                          onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
+                          aria-expanded={isOpen}
+                          className="w-full px-6 py-4 flex items-center justify-between gap-4 text-left hover:bg-white/[0.02] transition-colors cursor-pointer"
+                        >
+                          <span className="text-sm sm:text-base font-semibold text-white">
+                            {item.q}
+                          </span>
+                          <ChevronDown
+                            className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-150 ${
+                              isOpen ? 'rotate-180 text-white' : ''
+                            }`}
+                          />
+                        </button>
+                        {isOpen && (
+                          <div className="px-6 pb-5 text-sm text-slate-300 leading-relaxed">
+                            {item.a}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+          </>
+        )}
+
+        {activeTab === 'baixar' && (
+          <section className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
+            <div className="text-center max-w-2xl mx-auto space-y-3 mb-12">
+              <div className="text-xs font-mono uppercase tracking-widest text-[#a599ff]">
+                download
+              </div>
+              <h1 className="font-display text-3xl sm:text-5xl font-bold text-white tracking-tight">
+                Baixar TnTxk Launcher
+              </h1>
+              <p className="text-sm sm:text-base text-slate-400">
+                Transparente. Multiplataforma. Duas edições oficiais.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">
+              {/* Left Sticky Info Rail */}
+              <aside className="lg:col-span-4 lg:sticky lg:top-24 self-start space-y-5">
+                <div className="p-6 rounded-2xl bg-[#0e1018] border border-white/[0.08] space-y-5">
+                  <div className="flex items-center gap-3">
+                    <TnTxkLogo size={42} roundedClass="rounded-xl" />
+                    <div>
+                      <div className="font-display text-lg font-bold text-white">TnTxk Launcher</div>
+                      <div className="text-xs font-mono text-slate-400 tabular-nums">
+                        v{activeVersion} · {latestRelease.releasedAt}
+                      </div>
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-slate-400 leading-relaxed">{latestRelease.summary}</p>
+
+                  <div className="pt-4 border-t border-white/[0.08] space-y-2 text-xs">
                     <button
                       type="button"
-                      onClick={onTriggerPwaInstall}
-                      className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#1b1d29] hover:bg-[#232636] border border-white/15 text-white text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                      onClick={() => navigateTab('novidades')}
+                      className="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-white/[0.03] hover:bg-white/[0.07] text-slate-200 transition-colors cursor-pointer"
                     >
-                      <Smartphone className="w-4 h-4 text-emerald-400" />
-                      <span>Instalar Ícone TNT</span>
+                      <span>Ver notas da versão</span>
+                      <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
                     </button>
-                  )}
-
-                  {!pwaInstalled && !pwaInstallable && isIOSDevice && (
+                    {onEnterLauncher && (
+                      <button
+                        type="button"
+                        onClick={onEnterLauncher}
+                        className="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-white/[0.03] hover:bg-white/[0.07] text-slate-200 transition-colors cursor-pointer"
+                      >
+                        <span>Abrir TnTxk Novo no navegador</span>
+                        <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+                      </button>
+                    )}
+                    {onEnterClassic && (
+                      <button
+                        type="button"
+                        onClick={onEnterClassic}
+                        className="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-white/[0.03] hover:bg-white/[0.07] text-sky-300 transition-colors cursor-pointer"
+                      >
+                        <span>Abrir TnTxk Clássico no navegador</span>
+                        <ExternalLink className="w-3.5 h-3.5 text-sky-400" />
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={onOpenIOSGuide}
-                      className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#1b1d29] hover:bg-[#232636] border border-white/15 text-white text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                      onClick={() => void checkLatestVersion(true)}
+                      disabled={checkingUpdate}
+                      className="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-white/[0.03] hover:bg-white/[0.07] text-slate-300 transition-colors disabled:opacity-60 cursor-pointer"
                     >
-                      <Smartphone className="w-4 h-4 text-emerald-400" />
-                      <span>Como instalar no iPhone</span>
+                      <span>{checkingUpdate ? 'Verificando...' : 'Verificar atualização do site'}</span>
+                      <RefreshCw className={`w-3.5 h-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
                     </button>
+                  </div>
+
+                  {updateCheckStatus && (
+                    <p className="text-xs text-slate-300 leading-relaxed pt-1">{updateCheckStatus}</p>
                   )}
                 </div>
-              </div>
 
-              <div className="rounded-2xl bg-[#13141d] border border-white/10 p-6 sm:p-8 flex flex-col justify-between space-y-6">
-                <div className="space-y-3">
-                  <div className="text-xs text-slate-400">
-                    Motor Java Android · Sem precisar de Termux
-                  </div>
-                  <h3 className="font-display text-xl font-bold text-white">
-                    Launchers Android compatíveis (.apk)
-                  </h3>
-                  <p className="text-sm text-slate-300 leading-relaxed">
-                    Como o navegador do celular não executa arquivos .jar diretamente, instale um destes launchers Java nativos no Android e abra o pacote .mrpack baixado ao lado.
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3">
-                  <a
-                    href="https://github.com/ZalithLauncher/ZalithLauncher/releases/latest"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-[#1b1d29] hover:bg-[#232636] border border-white/15 text-white text-sm font-semibold transition-colors whitespace-nowrap"
-                  >
-                    <span>Baixar Zalith Launcher</span>
-                    <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
-                  </a>
-                  <a
-                    href="https://github.com/PojavLauncherTeam/PojavLauncher/releases/latest"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-[#1b1d29] hover:bg-[#232636] border border-white/15 text-white text-sm font-semibold transition-colors whitespace-nowrap"
-                  >
-                    <span>Baixar PojavLauncher</span>
-                    <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
-                  </a>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {platformTab === 'unix' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="rounded-2xl bg-[#13141d] border border-white/10 p-6 sm:p-8 flex flex-col justify-between space-y-6">
-                <div className="space-y-3">
-                  <div className="text-xs text-slate-400">
-                    Ubuntu · Debian · Arch · macOS · Inicializador Universal
-                  </div>
-                  <h3 className="font-display text-xl font-bold text-white">
-                    Script TnTxk para Linux e macOS (.sh)
-                  </h3>
-                  <p className="text-sm text-slate-300 leading-relaxed">
-                    Verifica se o Java 17/21 está instalado no sistema, exibe o diagnóstico no terminal e abre o TnTxk Launcher diretamente no navegador padrão.
-                  </p>
-                  <div className="pt-1 text-xs text-slate-400 font-mono">
-                    chmod +x TnTxk-Launcher.sh &amp;&amp; ./TnTxk-Launcher.sh
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleDownloadUnixScript}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#e5484d] hover:bg-[#dc3b40] text-white text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>Baixar TnTxk-Launcher.sh</span>
-                </button>
-              </div>
-
-              <div className="rounded-2xl bg-[#13141d] border border-white/10 p-6 sm:p-8 flex flex-col justify-between space-y-6">
-                <div className="space-y-3">
-                  <div className="text-xs text-slate-400">
-                    Pacote de mods compatível (.mrpack)
-                  </div>
-                  <h3 className="font-display text-xl font-bold text-white">
-                    Pacote Fabric 1.21.4 Otimizado
-                  </h3>
-                  <p className="text-sm text-slate-300 leading-relaxed">
-                    Baixe o modpack pronto com Sodium, Lithium e FerriteCore para importar diretamente no seu launcher Java favorito no Linux ou macOS.
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={mrpackLoading}
-                  onClick={handleDownloadAndroidMrpack}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#1b1d29] hover:bg-[#232636] disabled:opacity-60 border border-white/15 text-white text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  <FolderArchive className="w-4 h-4 text-red-400" />
-                  <span>{mrpackLoading ? 'Gerando .mrpack...' : 'Baixar Pacote (.mrpack)'}</span>
-                </button>
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* Section: Live Release Notes / Novidades */}
-        <section id="novidades" className="border-t border-white/10 bg-[#0b0c12]">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-16 space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-              <div className="space-y-2 max-w-2xl">
-                <div className="text-xs font-semibold text-emerald-400 tracking-wide">
-                  Atualização Automática · v{activeVersion} ({latestRelease.releasedAt})
-                </div>
-                <h2 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
-                  {latestRelease.title || `Novidades da versão v${activeVersion}`}
-                </h2>
-                <p className="text-sm sm:text-base text-slate-400">
-                  {latestRelease.summary}
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={checkingUpdate}
-                onClick={() => void checkLatestVersion(true)}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#13141d] hover:bg-[#1b1d29] border border-white/15 text-xs font-semibold text-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
-                <span>{checkingUpdate ? 'Verificando...' : 'Checar nova versão'}</span>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              <div className="lg:col-span-7 rounded-2xl bg-[#13141d] border border-white/12 p-6 space-y-3">
-                <div className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
-                  O que mudou na v{activeVersion}
-                </div>
-                {latestRelease.highlights && latestRelease.highlights.length > 0 ? (
-                  <ul className="space-y-2.5 text-sm text-slate-200 leading-relaxed">
-                    {latestRelease.highlights.map((item, idx) => (
-                      <li key={idx} className="flex items-start gap-2.5">
-                        <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                        <span>{item}</span>
+                {/* Live What's New Mini-Card */}
+                <div className="p-5 rounded-2xl bg-[#0e1018] border border-white/[0.08] space-y-3">
+                  <div className="text-xs font-mono text-[#a599ff]">O que há de novo</div>
+                  <ul className="space-y-2">
+                    {latestHighlights.slice(0, 4).map((line, i) => (
+                      <li key={i} className="text-xs text-slate-300 leading-relaxed flex items-start gap-2">
+                        <Check className="w-3.5 h-3.5 text-[#7c6cf0] shrink-0 mt-0.5" />
+                        <span>{line}</span>
                       </li>
                     ))}
                   </ul>
-                ) : (
-                  <p className="text-sm text-slate-400">
-                    Baixe o instalador acima para usar sempre a versão mais recente do TnTxk Launcher.
-                  </p>
-                )}
-              </div>
-
-              <div className="lg:col-span-5 rounded-2xl bg-[#13141d] border border-white/10 p-6 space-y-4">
-                <div className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
-                  Histórico recente
                 </div>
-                {latestRelease.history && latestRelease.history.length > 0 ? (
-                  <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
-                    {latestRelease.history.slice(0, 4).map((entry) => (
-                      <div key={entry.version} className="border-b border-white/8 last:border-b-0 pb-3 last:pb-0">
-                        <div className="flex items-center justify-between gap-2 text-xs">
-                          <span className="font-mono font-bold text-white">v{entry.version}</span>
-                          <span className="text-slate-400 tabular-nums">{entry.releasedAt}</span>
+              </aside>
+
+              {/* Right Platform Download Panel */}
+              <div className="lg:col-span-8 space-y-6">
+                <div
+                  role="tablist"
+                  aria-label="Selecionar plataforma"
+                  className="inline-flex flex-wrap items-center p-1 rounded-xl bg-white/[0.04] border border-white/[0.08]"
+                >
+                  {(
+                    [
+                      { id: 'windows', label: 'Windows', icon: Monitor },
+                      { id: 'android', label: 'Android', icon: Smartphone },
+                      { id: 'unix', label: 'Linux & macOS', icon: Laptop },
+                    ] as const
+                  ).map((p) => {
+                    const Icon = p.icon;
+                    const active = platformTab === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setPlatformTab(p.id)}
+                        className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                          active
+                            ? 'bg-[#7c6cf0] text-white'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" />
+                        <span>{p.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {platformTab === 'windows' && (
+                  <div className="space-y-5">
+                    {/* Edition 1: TnTxk Novo */}
+                    <div className="p-6 sm:p-7 rounded-2xl bg-[#0e1018] border border-[#7c6cf0]/35 space-y-5">
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                        <div className="space-y-1.5">
+                          <div className="text-xs font-mono text-[#a599ff]">
+                            Recomendado · Edição Moderna
+                          </div>
+                          <h2 className="font-display text-2xl font-bold text-white">
+                            TnTxk Novo (v{CURRENT_APP_VERSION})
+                          </h2>
+                          <p className="text-sm text-slate-400 leading-relaxed max-w-xl">
+                            Painel escuro moderno com editor de skin e capa 3D, 1.502 servidores, console integrado e instalação automática de mods.
+                          </p>
                         </div>
-                        <ul className="mt-1.5 space-y-1 text-xs text-slate-400">
-                          {entry.notes.slice(0, 2).map((n, ni) => (
-                            <li key={ni}>• {n}</li>
-                          ))}
-                        </ul>
+                        <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                          Windows 10 / 11
+                        </span>
                       </div>
-                    ))}
+
+                      <div className="flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={handleDownloadWindowsDesktop}
+                          className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#7c6cf0] hover:bg-[#6d5ce8] text-white text-sm font-semibold transition-colors cursor-pointer"
+                        >
+                          <Download className="w-4 h-4" />
+                          <span>
+                            {siteUpdateAvailable
+                              ? `Atualizar site para v${activeVersion}`
+                              : 'Baixar TnTxk Novo (.bat)'}
+                          </span>
+                        </button>
+                        {onEnterLauncher && (
+                          <button
+                            type="button"
+                            onClick={onEnterLauncher}
+                            className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.09] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                          >
+                            <span>Abrir no navegador</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="text-xs font-mono text-slate-500">
+                        Arquivo: Instalar-TnTxk-Launcher-v{CURRENT_APP_VERSION}.bat
+                      </div>
+                    </div>
+
+                    {/* Edition 2: TnTxk Clássico */}
+                    <div className="p-6 sm:p-7 rounded-2xl bg-[#0e1018] border border-sky-500/30 space-y-5">
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                        <div className="space-y-1.5">
+                          <div className="text-xs font-mono text-sky-400">
+                            Edição Clássica · Visual leve
+                          </div>
+                          <h2 className="font-display text-2xl font-bold text-white">
+                            TnTxk Clássico (v{CURRENT_APP_VERSION})
+                          </h2>
+                          <p className="text-sm text-slate-400 leading-relaxed max-w-xl">
+                            Interface tradicional com login Online/Offline, barra lateral de instalações, botão JOGAR fixo e fundo Minecraft desfocado. Instala em atalho separado sem sobrescrever o Novo.
+                          </p>
+                        </div>
+                        <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                          Lado a lado
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={handleDownloadWindowsClassic}
+                          className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-sm font-semibold transition-colors cursor-pointer"
+                        >
+                          <Download className="w-4 h-4" />
+                          <span>
+                            {siteUpdateAvailable
+                              ? `Atualizar site para v${activeVersion}`
+                              : 'Baixar TnTxk Clássico (.bat)'}
+                          </span>
+                        </button>
+                        {onEnterClassic && (
+                          <button
+                            type="button"
+                            onClick={onEnterClassic}
+                            className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.09] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                          >
+                            <span>Abrir Clássico no navegador</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="text-xs font-mono text-slate-500">
+                        Arquivo: Instalar-TnTxk-Classico-v{CURRENT_APP_VERSION}.bat · Atalho: TnTxk Classico.lnk
+                      </div>
+                    </div>
+
+                    {/* Collapsible Advanced Bridge */}
+                    <div className="rounded-2xl bg-[#0e1018] border border-white/[0.08] overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => setShowAdvancedConnector((v) => !v)}
+                        aria-expanded={showAdvancedConnector}
+                        className="w-full px-6 py-4 flex items-center justify-between gap-4 text-left hover:bg-white/[0.02] cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <Terminal className="w-4 h-4 text-slate-400" />
+                          <span className="text-sm font-semibold text-white">
+                            Conector opcional (TnTxk-Executor.bat)
+                          </span>
+                        </div>
+                        <ChevronDown
+                          className={`w-4 h-4 text-slate-400 transition-transform ${
+                            showAdvancedConnector ? 'rotate-180 text-white' : ''
+                          }`}
+                        />
+                      </button>
+                      {showAdvancedConnector && (
+                        <div className="px-6 pb-5 pt-1 space-y-3 border-t border-white/[0.06]">
+                          <p className="text-xs text-slate-400 leading-relaxed">
+                            Use apenas se quiser rodar o launcher direto pela aba do navegador conectando aos arquivos do seu Windows.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={handleDownloadWindowsExecutor}
+                            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] text-white text-xs font-semibold cursor-pointer"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>Baixar TnTxk-Executor.bat</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                ) : (
-                  <p className="text-xs text-slate-400">
-                    As versões futuras aparecerão automaticamente aqui assim que forem publicadas.
-                  </p>
                 )}
-              </div>
-            </div>
-          </div>
-        </section>
 
-        {/* Section 02: Bento Features */}
-        <section id="recursos" className="border-t border-white/10 bg-[#0c0d14]">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20 space-y-10">
-            <div className="space-y-2 max-w-2xl">
-              <div className="text-xs font-semibold text-red-400 tracking-wide">
-                02. Recursos do Launcher
-              </div>
-              <h2 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight text-balance">
-                Tudo o que você precisa no estilo direto do SKlauncher
-              </h2>
-            </div>
+                {platformTab === 'android' && (
+                  <div className="space-y-5">
+                    <div className="p-6 sm:p-7 rounded-2xl bg-[#0e1018] border border-emerald-500/30 space-y-5">
+                      <div className="space-y-1.5">
+                        <div className="text-xs font-mono text-emerald-400">
+                          Zalith Launcher / PojavLauncher
+                        </div>
+                        <h2 className="font-display text-2xl font-bold text-white">
+                          Pacote TnTxk Mobile (.mrpack)
+                        </h2>
+                        <p className="text-sm text-slate-400 leading-relaxed max-w-xl">
+                          Gera na hora um arquivo real .mrpack com Fabric 1.21.4, Fabric API, Sodium, Lithium e FerriteCore para importar no seu celular.
+                        </p>
+                      </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              <div className="md:col-span-2 rounded-2xl bg-[#13141d] border border-white/10 p-7 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono text-slate-400">01</span>
-                  <Package className="w-5 h-5 text-red-400" />
-                </div>
-                <h3 className="font-display text-lg sm:text-xl font-bold text-white">
-                  Modrinth e CurseForge em uma única busca
-                </h3>
-                <p className="text-sm text-slate-300 leading-relaxed max-w-xl">
-                  Pesquise mods, modpacks, pacotes de recursos e shaders das duas maiores plataformas com capas reais, contagem de downloads, filtro por versão e instalação direta na instância selecionada.
-                </p>
-              </div>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={handleDownloadAndroidMrpack}
+                          disabled={mrpackLoading}
+                          className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold disabled:opacity-60 transition-colors cursor-pointer"
+                        >
+                          <Package className="w-4 h-4" />
+                          <span>
+                            {mrpackLoading ? 'Gerando pacote...' : 'Baixar pacote .mrpack'}
+                          </span>
+                        </button>
 
-              <div className="rounded-2xl bg-[#13141d] border border-white/10 p-7 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono text-slate-400">02</span>
-                  <ShieldCheck className="w-5 h-5 text-red-400" />
-                </div>
-                <h3 className="font-display text-lg sm:text-xl font-bold text-white">
-                  Modo Offline e Microsoft
-                </h3>
-                <p className="text-sm text-slate-300 leading-relaxed">
-                  Jogue com sua conta Microsoft ou crie perfis Offline com skin e capa personalizadas aplicadas automaticamente.
-                </p>
-              </div>
+                        {isIOSDevice ? (
+                          <button
+                            type="button"
+                            onClick={onOpenIOSGuide}
+                            className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.09] text-white text-xs sm:text-sm font-semibold cursor-pointer"
+                          >
+                            <span>Como adicionar no iPhone/iPad</span>
+                          </button>
+                        ) : (
+                          !pwaInstalled &&
+                          pwaInstallable && (
+                            <button
+                              type="button"
+                              onClick={onTriggerPwaInstall}
+                              className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.09] text-white text-xs sm:text-sm font-semibold cursor-pointer"
+                            >
+                              <Download className="w-4 h-4" />
+                              <span>Instalar atalho na tela inicial</span>
+                            </button>
+                          )
+                        )}
+                      </div>
 
-              <div className="rounded-2xl bg-[#13141d] border border-white/10 p-7 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono text-slate-400">03</span>
-                  <Terminal className="w-5 h-5 text-red-400" />
-                </div>
-                <h3 className="font-display text-lg sm:text-xl font-bold text-white">
-                  Java 8, 17 e 21 automático
-                </h3>
-                <p className="text-sm text-slate-300 leading-relaxed">
-                  O launcher escolhe e baixa a versão correta do Java antes de abrir o Minecraft, evitando erros de inicialização.
-                </p>
-              </div>
-
-              <div className="md:col-span-2 rounded-2xl bg-[#13141d] border border-white/10 p-7 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono text-slate-400">04</span>
-                  <Monitor className="w-5 h-5 text-red-400" />
-                </div>
-                <h3 className="font-display text-lg sm:text-xl font-bold text-white">
-                  Compatível com instâncias do SKlauncher e leve em PCs fracos
-                </h3>
-                <p className="text-sm text-slate-300 leading-relaxed max-w-xl">
-                  Se você já tiver mundos e perfis na pasta .minecraft, o TnTxk detecta tudo automaticamente. O modo econômico reduz o uso de memória RAM e fecha processos extras para manter o FPS estável.
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Section 03: Step-by-step Setup */}
-        <section id="instalacao" className="border-t border-white/10">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20 space-y-8">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-              <div className="space-y-2">
-                <div className="text-xs font-semibold text-red-400 tracking-wide">
-                  03. Passo a Passo
-                </div>
-                <h2 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
-                  Como instalar em menos de 1 minuto
-                </h2>
-              </div>
-
-              <div className="inline-flex items-center p-1 rounded-xl bg-[#13141d] border border-white/10 self-start">
-                {(
-                  [
-                    { id: 'windows', label: 'Windows' },
-                    { id: 'android', label: 'Android' },
-                    { id: 'unix', label: 'Linux e macOS' },
-                  ] as const
-                ).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setInstallGuideTab(item.id)}
-                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                      installGuideTab === item.id
-                        ? 'bg-white text-[#090a0f]'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {installGuideTab === 'windows' && (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                {[
-                  {
-                    step: '01',
-                    title: `Baixe o Instalar-TnTxk-Launcher-v${activeVersion}.bat`,
-                    desc: 'Clique no botão vermelho acima para salvar o instalador do aplicativo Windows.',
-                  },
-                  {
-                    step: '02',
-                    title: 'Abra o instalador uma única vez',
-                    desc: 'Se o Windows SmartScreen avisar, clique em Mais informações e Executar assim mesmo. Ele cria o ícone TNT na sua Área de Trabalho.',
-                  },
-                  {
-                    step: '03',
-                    title: 'Abra pela Área de Trabalho e jogue',
-                    desc: 'Não precisa mais de navegador: clique no ícone TNT, escolha a versão e o app baixa o Java e o Minecraft sozinho.',
-                  },
-                ].map((s) => (
-                  <div
-                    key={s.step}
-                    className="rounded-2xl bg-[#13141d] border border-white/10 p-6 space-y-2.5"
-                  >
-                    <div className="text-xs font-mono font-bold text-red-400 tabular-nums">{s.step}</div>
-                    <h3 className="font-display text-base font-bold text-white">{s.title}</h3>
-                    <p className="text-sm text-slate-400 leading-relaxed">{s.desc}</p>
+                      {mrpackError && (
+                        <p className="text-xs text-rose-400">{mrpackError}</p>
+                      )}
+                    </div>
                   </div>
-                ))}
-              </div>
-            )}
+                )}
 
-            {installGuideTab === 'android' && (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                {[
-                  {
-                    step: '01',
-                    title: 'Instale o Zalith ou PojavLauncher',
-                    desc: 'Use os links de download na aba Celular acima para instalar o app Android.',
-                  },
-                  {
-                    step: '02',
-                    title: 'Baixe seu pacote .mrpack no TnTxk',
-                    desc: 'Gere o pacote com sua versão e mods favoritos direto aqui no site.',
-                  },
-                  {
-                    step: '03',
-                    title: 'Importe o .mrpack e jogue',
-                    desc: 'Dentro do Zalith ou PojavLauncher, toque em Importar Modpack e escolha o arquivo baixado.',
-                  },
-                ].map((s) => (
-                  <div
-                    key={s.step}
-                    className="rounded-2xl bg-[#13141d] border border-white/10 p-6 space-y-2.5"
-                  >
-                    <div className="text-xs font-mono font-bold text-red-400 tabular-nums">{s.step}</div>
-                    <h3 className="font-display text-base font-bold text-white">{s.title}</h3>
-                    <p className="text-sm text-slate-400 leading-relaxed">{s.desc}</p>
-                  </div>
-                ))}
-              </div>
-            )}
+                {platformTab === 'unix' && (
+                  <div className="p-6 sm:p-7 rounded-2xl bg-[#0e1018] border border-sky-500/30 space-y-5">
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-mono text-sky-400">Linux & macOS</div>
+                      <h2 className="font-display text-2xl font-bold text-white">
+                        Script de inicialização (.sh)
+                      </h2>
+                      <p className="text-sm text-slate-400 leading-relaxed max-w-xl">
+                        Verifica automaticamente se o Java 17 ou 21 está instalado no seu sistema e abre o TnTxk Launcher diretamente.
+                      </p>
+                    </div>
 
-            {installGuideTab === 'unix' && (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                {[
-                  {
-                    step: '01',
-                    title: 'Baixe o TnTxk-Launcher.sh',
-                    desc: 'Salve o script universal na sua pasta Downloads ou Home.',
-                  },
-                  {
-                    step: '02',
-                    title: 'Dê permissão de execução',
-                    desc: 'Rode chmod +x TnTxk-Launcher.sh no terminal.',
-                  },
-                  {
-                    step: '03',
-                    title: 'Execute o script',
-                    desc: 'Inicie com ./TnTxk-Launcher.sh para checar o Java e abrir o launcher.',
-                  },
-                ].map((s) => (
-                  <div
-                    key={s.step}
-                    className="rounded-2xl bg-[#13141d] border border-white/10 p-6 space-y-2.5"
-                  >
-                    <div className="text-xs font-mono font-bold text-red-400 tabular-nums">{s.step}</div>
-                    <h3 className="font-display text-base font-bold text-white">{s.title}</h3>
-                    <p className="text-sm text-slate-400 leading-relaxed">{s.desc}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </section>
-
-        {/* Section 04: FAQ + Share Box */}
-        <section id="duvidas" className="border-t border-white/10 bg-[#0c0d14]">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10">
-            <div className="lg:col-span-5 space-y-4">
-              <div className="text-xs font-semibold text-red-400 tracking-wide">
-                04. Perguntas Frequentes
-              </div>
-              <h2 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight text-balance">
-                Dúvidas comuns antes de baixar
-              </h2>
-              <p className="text-sm text-slate-400 leading-relaxed">
-                Compartilhe o link direto desta página com seus amigos para todo mundo baixar o mesmo launcher e jogar junto.
-              </p>
-
-              <div className="p-4 rounded-xl bg-[#13141d] border border-white/10 space-y-2.5">
-                <div className="text-xs font-semibold text-slate-300">
-                  Link direto do seu site de download
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    readOnly
-                    value={shareUrl}
-                    aria-label="Link direto do site de download"
-                    className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-[#090a0f] border border-white/10 text-xs font-mono text-slate-200 select-all"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleCopyShareUrl}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#e5484d] hover:bg-[#dc3b40] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    {copiedShareLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedShareLink ? 'Copiado' : 'Copiar'}</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div className="lg:col-span-7 divide-y divide-white/10 rounded-2xl bg-[#13141d] border border-white/10 overflow-hidden self-start">
-              {FAQ_ITEMS.map((item, idx) => {
-                const isOpen = openFaqIdx === idx;
-                return (
-                  <div key={item.q}>
                     <button
                       type="button"
-                      onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
-                      aria-expanded={isOpen}
-                      className="w-full px-6 py-4 flex items-center justify-between gap-4 text-left hover:bg-white/[0.02] transition-colors cursor-pointer"
+                      onClick={handleDownloadUnixScript}
+                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-sm font-semibold transition-colors cursor-pointer"
                     >
-                      <span className="text-sm sm:text-base font-semibold text-white">
-                        {item.q}
-                      </span>
-                      <ChevronDown
-                        className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-150 ${
-                          isOpen ? 'rotate-180 text-white' : ''
-                        }`}
-                      />
+                      <Download className="w-4 h-4" />
+                      <span>Baixar TnTxk-Launcher-v{CURRENT_APP_VERSION}.sh</span>
                     </button>
-                    {isOpen && (
-                      <div className="px-6 pb-5 text-sm text-slate-300 leading-relaxed">
-                        {item.a}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-      </main>
 
-      {/* Quiet Footer */}
-      <footer className="border-t border-white/10 bg-[#090a0f]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
-          <div className="flex items-center gap-3">
-            <TnTxkLogo size={32} roundedClass="rounded-lg" />
-            <div>
-              <div className="text-sm font-bold text-white">TnTxk Launcher</div>
-              <div className="text-xs text-slate-400">
-                Criado por luigifgiko · Não é um produto oficial do Minecraft. Não associado à Mojang ou Microsoft.
+                    <div className="p-3.5 rounded-xl bg-[#06070c] border border-white/[0.08] font-mono text-xs text-slate-300 overflow-x-auto">
+                      chmod +x TnTxk-Launcher-v{CURRENT_APP_VERSION}.sh &amp;&amp; ./TnTxk-Launcher-v{CURRENT_APP_VERSION}.sh
+                    </div>
+                  </div>
+                )}
+
+                {/* Honest Good-to-Know Note */}
+                <div className="p-5 sm:p-6 rounded-2xl bg-[#0e1018] border border-white/[0.08] flex items-start gap-3.5">
+                  <ShieldCheck className="w-5 h-5 text-slate-300 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <div className="text-sm font-semibold text-white">Bom saber antes de executar</div>
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      Os scripts .bat e .sh são arquivos de texto simples — você pode abri-los no Bloco de Notas para conferir exatamente o que fazem. No Windows, se o Defender SmartScreen mostrar aviso por não haver certificado pago, clique em <strong className="text-slate-200">Mais informações → Executar assim mesmo</strong>.
+                    </p>
+                  </div>
+                </div>
               </div>
             </div>
+          </section>
+        )}
+
+        {activeTab === 'novidades' && (
+          <WebsiteChangelogTab
+            latestRelease={latestRelease}
+            currentVersion={CURRENT_APP_VERSION}
+            checkingUpdate={checkingUpdate}
+            updateCheckStatus={updateCheckStatus}
+            onCheckUpdate={() => void checkLatestVersion(true)}
+          />
+        )}
+
+        {activeTab === 'roteiro' && <WebsiteRoadmapTab />}
+
+        {activeTab === 'servidores' && (
+          <WebsiteServersTab onEnterLauncher={onEnterLauncher} />
+        )}
+
+        {activeTab === 'blog' && <WebsiteBlogTab />}
+      </main>
+
+      {/* Quiet Multi-Column Footer */}
+      <footer className="relative z-10 border-t border-white/[0.08] bg-[#05060a]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+          <div className="space-y-3 sm:col-span-2 lg:col-span-1">
+            <div className="flex items-center gap-2.5">
+              <TnTxkLogo size={30} roundedClass="rounded-lg" />
+              <span className="font-display font-bold text-base text-white">TnTxk Launcher</span>
+            </div>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Criado por <span className="text-slate-200 font-medium">luigifgiko</span>. Duas edições oficiais para Minecraft Java em português.
+            </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-5 text-xs font-medium text-slate-400">
-            <a href="#baixar" className="hover:text-white transition-colors whitespace-nowrap">
-              Baixar
-            </a>
-            <a href="#novidades" className="hover:text-white transition-colors whitespace-nowrap">
-              Novidades
-            </a>
-            <a href="#recursos" className="hover:text-white transition-colors whitespace-nowrap">
-              Recursos
-            </a>
-            <a href="#instalacao" className="hover:text-white transition-colors whitespace-nowrap">
-              Instalação
-            </a>
-            <a href="#duvidas" className="hover:text-white transition-colors whitespace-nowrap">
-              Dúvidas
-            </a>
+          <div className="space-y-2.5 text-xs">
+            <div className="font-semibold text-white">Site</div>
+            <div className="flex flex-col items-start gap-2 text-slate-400">
+              <button type="button" onClick={() => navigateTab('inicio')} className="hover:text-white cursor-pointer">
+                Início
+              </button>
+              <button type="button" onClick={() => navigateTab('baixar')} className="hover:text-white cursor-pointer">
+                Baixar
+              </button>
+              <button type="button" onClick={() => navigateTab('novidades')} className="hover:text-white cursor-pointer">
+                Novidades
+              </button>
+              <button type="button" onClick={() => navigateTab('roteiro')} className="hover:text-white cursor-pointer">
+                Roteiro
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2.5 text-xs">
+            <div className="font-semibold text-white">Recursos</div>
+            <div className="flex flex-col items-start gap-2 text-slate-400">
+              <button type="button" onClick={() => navigateTab('servidores')} className="hover:text-white cursor-pointer">
+                Servidores (1.502)
+              </button>
+              <button type="button" onClick={() => navigateTab('blog')} className="hover:text-white cursor-pointer">
+                Blog e Guias
+              </button>
+              <button
+                type="button"
+                onClick={() => void checkLatestVersion(true)}
+                className="hover:text-white cursor-pointer"
+              >
+                Verificar atualização
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2.5 text-xs">
+            <div className="font-semibold text-white">Edições</div>
+            <div className="flex flex-col items-start gap-2 text-slate-400">
+              {onEnterLauncher && (
+                <button type="button" onClick={onEnterLauncher} className="hover:text-white cursor-pointer">
+                  Abrir TnTxk Novo
+                </button>
+              )}
+              {onEnterClassic && (
+                <button type="button" onClick={onEnterClassic} className="hover:text-white cursor-pointer">
+                  Abrir TnTxk Clássico
+                </button>
+              )}
+              <span className="font-mono text-slate-500 tabular-nums">
+                Versão atual: v{activeVersion}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="border-t border-white/[0.06]">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-[11px] text-slate-500">
+            <span>
+              NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
+            </span>
+            <span className="shrink-0">© {new Date().getFullYear()} TnTxk · luigifgiko</span>
           </div>
         </div>
       </footer>

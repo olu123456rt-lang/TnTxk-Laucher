@@ -1,15 +1,23 @@
 {
-  "version": "2.3.5",
+  "version": "2.3.6",
   "releasedAt": "21/12/2026",
-  "title": "Atualização v2.3.5 — Novo TnTxk Clássico (2 Launchers)",
-  "summary": "Agora existem duas edições oficiais do TnTxk Launcher: o Novo painel moderno e o TnTxk Clássico (visual claro/leve), ambos disponíveis no site /download.",
+  "title": "Atualização v2.3.6 — Novo Site Oficial TnTxk",
+  "summary": "O site oficial (/download) foi reformulado com visual escuro moderno e abas completas: Início, Baixar (Novo e Clássico), Novidades, Roteiro, Servidores e Blog.",
   "highlights": [
-    "Nova edição TnTxk Clássico (/classico) com tela de login Online/Offline, barra lateral de instalações, botão JOGAR fixo e fundo Minecraft desfocado.",
-    "Editor de instalação (Vanilla, Forge, Fabric, NeoForge), Configurações (Tema Escuro, cor de destaque, GPU dedicada, DNS, LAN Offline e Ordem de Skin) e busca real de Mods, Modpacks, Resource Packs, Shaders, Mapas e Data Packs.",
-    "Instalador Windows separado para o TnTxk Clássico (Instalar-TnTxk-Classico-v2.3.5.bat) — funciona lado a lado com o TnTxk Novo.",
-    "Site de download (/download) atualizado com botões separados para baixar o TnTxk Novo ou o TnTxk Clássico."
+    "Novo layout escuro limpo com prévia interativa comparando TnTxk Novo e TnTxk Clássico.",
+    "Abas dedicadas para Baixar, Novidades, Roteiro, Blog e Servidores (com o diretório real de 1.502 servidores).",
+    "Instaladores Windows separados para TnTxk Novo (v2.3.6) e TnTxk Clássico (v2.3.6), pacote .mrpack para Android e script .sh para Linux/macOS.",
+    "Mantida a verificação automática de versão e proteção contra download desatualizado."
   ],
   "history": [
+    {
+      "version": "2.3.6",
+      "releasedAt": "21/12/2026",
+      "notes": [
+        "Site oficial (/download) reformulado com abas Início, Baixar, Novidades, Roteiro, Servidores e Blog.",
+        "Prévia interativa das edições TnTxk Novo e TnTxk Clássico e guias em português."
+      ]
+    },
     {
       "version": "2.3.5",
       "releasedAt": "21/12/2026",

@@ -305,14 +305,14 @@ async function startServer() {
     }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     return res.json({
-      version: '2.3.5',
+      version: '2.3.6',
       releasedAt: '21/12/2026',
-      title: 'TnTxk Launcher v2.3.5 — Edição Clássica + Nova',
-      summary: 'Agora o TnTxk tem duas edições completas: o Novo painel moderno e o TnTxk Clássico (visual leve inspirado em launcher tradicional).',
+      title: 'TnTxk Launcher v2.3.6 — Novo Site Oficial',
+      summary: 'Site /download reformulado com abas Início, Baixar, Novidades, Roteiro, Servidores e Blog.',
       highlights: [
-        'Novo TnTxk Launcher Clássico em /classico com login Online/Offline, lista de instalações, editor completo e abas de Mods/Modpacks/Shaders.',
-        'Instalador separado para Windows (TnTxk Clássico) que funciona lado a lado com o TnTxk Novo sem sobrescrever nada.',
-        'Site /download atualizado para baixar tanto o TnTxk Novo quanto o TnTxk Clássico.',
+        'Novo visual escuro limpo com comparador interativo entre TnTxk Novo e TnTxk Clássico.',
+        'Diretório real com 1.502 servidores, roteiro, novidades e guias integrados ao site.',
+        'Instaladores Windows separados para TnTxk Novo e TnTxk Clássico lado a lado.',
       ],
       history: [],
     });
