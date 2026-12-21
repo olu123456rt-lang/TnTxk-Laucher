@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -9,9 +9,11 @@ import {
   Laptop,
   Monitor,
   Package,
+  RefreshCw,
   Share2,
   ShieldCheck,
   Smartphone,
+  Sparkles,
   Terminal,
 } from 'lucide-react';
 import { TnTxkLogo } from './TnTxkLogo';
@@ -19,6 +21,7 @@ import {
   generateWindowsDesktopInstallerBatch,
   generateWindowsExecutorBridgeScript,
 } from '../utils/powershellGenerator';
+import { AppVersionInfo, CURRENT_APP_VERSION, isNewerVersion } from '../version';
 
 type PlatformTab = 'windows' | 'android' | 'unix';
 
@@ -127,15 +130,141 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
   };
 
   const [showAdvancedConnector, setShowAdvancedConnector] = useState(false);
+  const [latestRelease, setLatestRelease] = useState<AppVersionInfo>({
+    version: CURRENT_APP_VERSION,
+    releasedAt: '20/12/2026',
+    title: `Atualização v${CURRENT_APP_VERSION}`,
+    summary: 'Versão mais recente pronta para download no Windows, Linux, macOS e Android.',
+    highlights: [],
+    history: [],
+  });
+  const [siteUpdateAvailable, setSiteUpdateAvailable] = useState(false);
+  const [siteJustUpdatedVersion, setSiteJustUpdatedVersion] = useState<string | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateCheckStatus, setUpdateCheckStatus] = useState<string | null>(null);
+  const [updatingSite, setUpdatingSite] = useState(false);
+
+  const SITE_JUST_UPDATED_KEY = 'tntxk_site_just_updated_to';
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const pending = window.sessionStorage.getItem(SITE_JUST_UPDATED_KEY);
+      if (pending) {
+        window.sessionStorage.removeItem(SITE_JUST_UPDATED_KEY);
+        setSiteJustUpdatedVersion(pending);
+      }
+      const params = new URLSearchParams(window.location.search);
+      if (params.has('v')) {
+        params.delete('v');
+        const nextQuery = params.toString();
+        const cleanUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`;
+        window.history.replaceState({}, '', cleanUrl);
+      }
+    } catch {
+      // ignore storage/history errors
+    }
+  }, []);
+
+  const handleForceRefreshSite = useCallback(
+    async (targetVersion?: string) => {
+      const nextVer = targetVersion || latestRelease.version || CURRENT_APP_VERSION;
+      setUpdatingSite(true);
+      try {
+        window.sessionStorage.setItem(SITE_JUST_UPDATED_KEY, nextVer);
+      } catch {
+        // ignore storage errors
+      }
+      try {
+        if ('caches' in window) {
+          const keys = await window.caches.keys();
+          await Promise.all(keys.map((k) => window.caches.delete(k)));
+        }
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(
+            regs.map(async (r) => {
+              await r.update().catch(() => undefined);
+              await r.unregister().catch(() => undefined);
+            })
+          );
+        }
+      } catch {
+        // ignore cache API errors
+      }
+      const url = new URL(window.location.href);
+      url.searchParams.set('v', `${nextVer}-${Date.now()}`);
+      window.location.replace(url.toString());
+    },
+    [latestRelease.version]
+  );
+
+  const checkLatestVersion = useCallback(async (manual = false) => {
+    if (manual) {
+      setCheckingUpdate(true);
+      setUpdateCheckStatus(null);
+    }
+    try {
+      const resp = await fetch(`/api/app/version?t=${Date.now()}`, { cache: 'no-store' });
+      if (!resp.ok) throw new Error('Falha ao consultar versão');
+      const data = (await resp.json()) as AppVersionInfo;
+      if (data && typeof data.version === 'string' && data.version.trim()) {
+        setLatestRelease(data);
+        const hasNewer = isNewerVersion(data.version, CURRENT_APP_VERSION);
+        setSiteUpdateAvailable(hasNewer);
+        if (manual) {
+          setUpdateCheckStatus(
+            hasNewer
+              ? `Nova versão v${data.version} encontrada! Clique em "Atualizar site agora" para baixar a mais recente.`
+              : `O site já está atualizado na versão mais recente (v${data.version}).`
+          );
+        }
+      }
+    } catch {
+      if (manual) {
+        setUpdateCheckStatus('Não foi possível verificar atualizações agora. Tente novamente em instantes.');
+      }
+    } finally {
+      if (manual) setCheckingUpdate(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void checkLatestVersion(false);
+    const interval = setInterval(() => {
+      void checkLatestVersion(false);
+    }, 120_000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void checkLatestVersion(false);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [checkLatestVersion]);
+
+  const activeVersion = latestRelease.version || CURRENT_APP_VERSION;
 
   const handleDownloadWindowsDesktop = () => {
+    if (siteUpdateAvailable) {
+      void handleForceRefreshSite(activeVersion);
+      return;
+    }
     const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
     const bat = generateWindowsDesktopInstallerBatch(origin);
-    downloadBlobFile(bat, 'Instalar-TnTxk-Launcher.bat');
-    notifyDownload('Instalar-TnTxk-Launcher.bat baixado! Abra o arquivo para instalar o app com ícone TNT na sua Área de Trabalho.');
+    const fileName = `Instalar-TnTxk-Launcher-v${CURRENT_APP_VERSION}.bat`;
+    downloadBlobFile(bat, fileName);
+    notifyDownload(`${fileName} baixado! Abra o arquivo para instalar a versão v${CURRENT_APP_VERSION} com ícone TNT na sua Área de Trabalho.`);
   };
 
   const handleDownloadWindowsExecutor = () => {
+    if (siteUpdateAvailable) {
+      void handleForceRefreshSite(activeVersion);
+      return;
+    }
     const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
     const bat = generateWindowsExecutorBridgeScript(origin);
     downloadBlobFile(bat, 'TnTxk-Executor.bat');
@@ -143,9 +272,13 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
   };
 
   const handleDownloadUnixScript = () => {
+    if (siteUpdateAvailable) {
+      void handleForceRefreshSite(activeVersion);
+      return;
+    }
     const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
-    downloadBlobFile(generateUnixShellLauncher(origin), 'TnTxk-Launcher.sh', 'text/x-shellscript');
-    notifyDownload('TnTxk-Launcher.sh baixado. Execute com chmod +x TnTxk-Launcher.sh && ./TnTxk-Launcher.sh.');
+    downloadBlobFile(generateUnixShellLauncher(origin), `TnTxk-Launcher-v${CURRENT_APP_VERSION}.sh`, 'text/x-shellscript');
+    notifyDownload(`TnTxk-Launcher-v${CURRENT_APP_VERSION}.sh baixado. Execute com chmod +x TnTxk-Launcher-v${CURRENT_APP_VERSION}.sh && ./TnTxk-Launcher-v${CURRENT_APP_VERSION}.sh.`);
   };
 
   const handleDownloadAndroidMrpack = async () => {
@@ -205,13 +338,15 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
   };
 
   const heroPrimaryLabel =
-    platformTab === 'android'
+    siteUpdateAvailable
+      ? `Atualizar site para v${activeVersion}`
+      : platformTab === 'android'
       ? !pwaInstalled && pwaInstallable
         ? 'Instalar App no Celular'
         : 'Baixar Pacote Android (.mrpack)'
       : platformTab === 'unix'
-      ? 'Baixar para Linux / macOS (.sh)'
-      : 'Baixar Instalador Windows';
+      ? `Baixar para Linux / macOS (v${activeVersion})`
+      : `Baixar Instalador Windows (v${activeVersion})`;
 
   return (
     <div className="min-h-screen bg-[#090a0f] text-slate-100 flex flex-col selection:bg-red-500/30">
@@ -240,6 +375,12 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
               Baixar
             </a>
             <a
+              href="#novidades"
+              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              Novidades
+            </a>
+            <a
               href="#recursos"
               className="hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
@@ -265,11 +406,63 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#e5484d] hover:bg-[#dc3b40] text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
             >
               <Download className="w-4 h-4" />
-              <span>Baixar Agora</span>
+              <span>Baixar v{activeVersion}</span>
             </a>
           </div>
         </div>
       </header>
+
+      {siteUpdateAvailable && (
+        <div className="sticky top-16 z-30 border-b border-emerald-500/30 bg-emerald-950/95 backdrop-blur-md">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-xs sm:text-sm text-emerald-100">
+              <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>
+                <strong className="text-white">Nova atualização disponível: v{latestRelease.version}</strong>
+                {latestRelease.releasedAt ? ` (${latestRelease.releasedAt})` : ''} — atualize o site para baixar a versão mais recente.
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <a
+                href="#novidades"
+                className="px-3 py-1.5 rounded-lg border border-emerald-400/30 hover:border-emerald-300/60 text-xs font-semibold text-emerald-100 transition-colors whitespace-nowrap"
+              >
+                Ver o que atualizou
+              </a>
+              <button
+                type="button"
+                disabled={updatingSite}
+                onClick={() => void handleForceRefreshSite(latestRelease.version)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-70 text-[#090a0f] text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${updatingSite ? 'animate-spin' : ''}`} />
+                <span>{updatingSite ? 'Atualizando...' : 'Atualizar site agora'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!siteUpdateAvailable && siteJustUpdatedVersion && (
+        <div className="sticky top-16 z-30 border-b border-emerald-500/30 bg-emerald-950/90 backdrop-blur-md">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs sm:text-sm text-emerald-100">
+              <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>
+                <strong className="text-white">Site atualizado para a v{siteJustUpdatedVersion}!</strong>{' '}
+                Você já pode baixar o instalador mais recente abaixo.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSiteJustUpdatedVersion(null)}
+              className="text-xs font-semibold text-emerald-200 hover:text-white transition-colors cursor-pointer"
+            >
+              Fechar
+            </button>
+          </div>
+        </div>
+      )}
 
       <main id="topo" className="flex-1">
         {/* Hero Section */}
@@ -293,6 +486,8 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                 <div className="text-xs sm:text-sm text-slate-300 font-medium tracking-wide">
                   <span>TnTxk Launcher</span>
                   <span className="mx-2 text-slate-500">·</span>
+                  <span className="text-emerald-300 font-semibold font-mono tabular-nums">v{activeVersion}</span>
+                  <span className="mx-2 text-slate-500">·</span>
                   <span>Criado por luigifgiko</span>
                   <span className="mx-2 text-slate-500">·</span>
                   <span>Windows, Linux, macOS e Android</span>
@@ -303,7 +498,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                 </h1>
 
                 <p className="text-base sm:text-lg text-slate-300 max-w-2xl leading-relaxed">
-                  Inicie qualquer versão da 1.0 à 1.21.5+ com contas Offline ou Microsoft, instale mods do Modrinth e CurseForge em segundos e gerencie skins e capas sem complicação.
+                  Inicie qualquer versão da 1.0 à 1.21.11+ com contas Offline ou Microsoft, instale mods do Modrinth e CurseForge em segundos e gerencie skins e capas sem complicação.
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -371,7 +566,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                   <div className="w-full border-t border-white/10 pt-4 grid grid-cols-2 gap-4 text-left text-xs">
                     <div>
                       <div className="text-slate-400">Versões suportadas</div>
-                      <div className="text-white font-semibold tabular-nums mt-0.5">1.0 até 1.21.5+</div>
+                      <div className="text-white font-semibold tabular-nums mt-0.5">1.0 até 1.21.11+</div>
                     </div>
                     <div>
                       <div className="text-slate-400">Mod Loaders</div>
@@ -471,22 +666,51 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                   <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
                     Instala exatamente <strong className="text-white">este painel completo</strong> — com <strong className="text-white">Modrinth, CurseForge, capas, skins, amigos e biblioteca</strong> — em uma janela própria de aplicativo com o ícone <strong className="text-white">TNT</strong> na sua Área de Trabalho, já ligado ao executor Java invisível em segundo plano.
                   </p>
-                  <div className="pt-1 text-xs text-slate-400 font-mono tabular-nums">
-                    Arquivo: Instalar-TnTxk-Launcher.bat · Pasta do app: %LOCALAPPDATA%\TnTxkLauncher
+                  <div className="pt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400 font-mono tabular-nums">
+                    <span className="text-emerald-300 font-semibold">
+                      Versão mais recente: v{activeVersion} ({latestRelease.releasedAt})
+                    </span>
+                    <span className="text-slate-600">·</span>
+                    <span>Arquivo: Instalar-TnTxk-Launcher-v{activeVersion}.bat</span>
+                  </div>
+                  <div className="pt-1 flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      disabled={checkingUpdate}
+                      onClick={() => void checkLatestVersion(true)}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white transition-colors cursor-pointer disabled:opacity-60"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
+                      <span>{checkingUpdate ? 'Verificando...' : 'Verificar se há nova atualização'}</span>
+                    </button>
+                    {updateCheckStatus && (
+                      <span className="text-xs text-emerald-300">{updateCheckStatus}</span>
+                    )}
                   </div>
                 </div>
 
                 <div className="flex flex-col items-stretch sm:items-start lg:items-end gap-2.5 shrink-0">
                   <button
                     type="button"
+                    disabled={updatingSite}
                     onClick={handleDownloadWindowsDesktop}
-                    className="inline-flex items-center justify-center gap-2.5 px-7 py-4 rounded-xl bg-[#e5484d] hover:bg-[#dc3b40] text-white text-sm sm:text-base font-bold shadow-lg shadow-red-950/40 transition-colors whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2.5 px-7 py-4 rounded-xl bg-[#e5484d] hover:bg-[#dc3b40] disabled:opacity-70 text-white text-sm sm:text-base font-bold shadow-lg shadow-red-950/40 transition-colors whitespace-nowrap cursor-pointer"
                   >
-                    <Download className="w-5 h-5" />
-                    <span>Baixar TnTxk Launcher</span>
+                    {siteUpdateAvailable ? (
+                      <RefreshCw className={`w-5 h-5 ${updatingSite ? 'animate-spin' : ''}`} />
+                    ) : (
+                      <Download className="w-5 h-5" />
+                    )}
+                    <span>
+                      {siteUpdateAvailable
+                        ? `Atualizar site para baixar v${activeVersion}`
+                        : `Baixar TnTxk v${activeVersion}`}
+                    </span>
                   </button>
                   <span className="text-[11px] text-slate-400">
-                    Instala sozinho e cria atalho com ícone TNT
+                    {siteUpdateAvailable
+                      ? 'Recarrega o site para garantir o instalador mais recente'
+                      : 'Instala sozinho e cria atalho com ícone TNT'}
                   </span>
                 </div>
               </div>
@@ -666,6 +890,83 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
           )}
         </section>
 
+        {/* Section: Live Release Notes / Novidades */}
+        <section id="novidades" className="border-t border-white/10 bg-[#0b0c12]">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-16 space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div className="space-y-2 max-w-2xl">
+                <div className="text-xs font-semibold text-emerald-400 tracking-wide">
+                  Atualização Automática · v{activeVersion} ({latestRelease.releasedAt})
+                </div>
+                <h2 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
+                  {latestRelease.title || `Novidades da versão v${activeVersion}`}
+                </h2>
+                <p className="text-sm sm:text-base text-slate-400">
+                  {latestRelease.summary}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={checkingUpdate}
+                onClick={() => void checkLatestVersion(true)}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#13141d] hover:bg-[#1b1d29] border border-white/15 text-xs font-semibold text-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
+                <span>{checkingUpdate ? 'Verificando...' : 'Checar nova versão'}</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <div className="lg:col-span-7 rounded-2xl bg-[#13141d] border border-white/12 p-6 space-y-3">
+                <div className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
+                  O que mudou na v{activeVersion}
+                </div>
+                {latestRelease.highlights && latestRelease.highlights.length > 0 ? (
+                  <ul className="space-y-2.5 text-sm text-slate-200 leading-relaxed">
+                    {latestRelease.highlights.map((item, idx) => (
+                      <li key={idx} className="flex items-start gap-2.5">
+                        <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-slate-400">
+                    Baixe o instalador acima para usar sempre a versão mais recente do TnTxk Launcher.
+                  </p>
+                )}
+              </div>
+
+              <div className="lg:col-span-5 rounded-2xl bg-[#13141d] border border-white/10 p-6 space-y-4">
+                <div className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
+                  Histórico recente
+                </div>
+                {latestRelease.history && latestRelease.history.length > 0 ? (
+                  <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
+                    {latestRelease.history.slice(0, 4).map((entry) => (
+                      <div key={entry.version} className="border-b border-white/8 last:border-b-0 pb-3 last:pb-0">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-mono font-bold text-white">v{entry.version}</span>
+                          <span className="text-slate-400 tabular-nums">{entry.releasedAt}</span>
+                        </div>
+                        <ul className="mt-1.5 space-y-1 text-xs text-slate-400">
+                          {entry.notes.slice(0, 2).map((n, ni) => (
+                            <li key={ni}>• {n}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400">
+                    As versões futuras aparecerão automaticamente aqui assim que forem publicadas.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* Section 02: Bento Features */}
         <section id="recursos" className="border-t border-white/10 bg-[#0c0d14]">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20 space-y-10">
@@ -776,7 +1077,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                 {[
                   {
                     step: '01',
-                    title: 'Baixe o Instalar-TnTxk-Launcher.bat',
+                    title: `Baixe o Instalar-TnTxk-Launcher-v${activeVersion}.bat`,
                     desc: 'Clique no botão vermelho acima para salvar o instalador do aplicativo Windows.',
                   },
                   {
@@ -953,6 +1254,9 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
           <div className="flex flex-wrap items-center gap-5 text-xs font-medium text-slate-400">
             <a href="#baixar" className="hover:text-white transition-colors whitespace-nowrap">
               Baixar
+            </a>
+            <a href="#novidades" className="hover:text-white transition-colors whitespace-nowrap">
+              Novidades
             </a>
             <a href="#recursos" className="hover:text-white transition-colors whitespace-nowrap">
               Recursos

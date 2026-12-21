@@ -55,6 +55,10 @@ interface SettingsModalProps {
   onClearCache: () => void;
   onCopyDiagnosticLogs: () => void;
   isWindowsHost: boolean;
+  appVersion?: string;
+  hasNewUpdate?: boolean;
+  checkingUpdate?: boolean;
+  onCheckForUpdates?: () => void;
 }
 
 const ACCENT_OPTIONS: { id: AccentId; label: string; color: string }[] = [
@@ -121,6 +125,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClearCache,
   onCopyDiagnosticLogs,
   isWindowsHost,
+  appVersion = '2.3.4',
+  hasNewUpdate = false,
+  checkingUpdate = false,
+  onCheckForUpdates,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab);
   const [installingJava, setInstallingJava] = useState<JavaVersionNumber | null>(null);
@@ -975,17 +983,39 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </button>
                 </div>
 
-                <div className="p-4 rounded-xl bg-[var(--bg-input)] border border-[var(--border-hairline)] flex items-center justify-between gap-4">
+                <div className="p-4 rounded-xl bg-[var(--bg-input)] border border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <div className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
-                      <RefreshCw className="w-4 h-4 text-emerald-400" />
-                      Status de Atualização
+                      <RefreshCw className={`w-4 h-4 ${hasNewUpdate ? 'text-[var(--accent)]' : 'text-emerald-400'}`} />
+                      Atualizações do Launcher (v{appVersion})
                     </div>
                     <div className="text-xs text-[var(--text-muted)]">
-                      Motor TnTxk sempre atualizado com versões 1.0 até 26.4+ e authlib-injector 1.2.8
+                      {hasNewUpdate
+                        ? 'Existe uma nova versão pronta para instalar — clique para ver o que mudou'
+                        : 'Você está usando a versão mais recente com versões 1.0 até 26.4+ e authlib-injector 1.2.8'}
                     </div>
                   </div>
-                  <span className="text-xs font-semibold text-emerald-400">Atualizado</span>
+                  {onCheckForUpdates ? (
+                    <button
+                      type="button"
+                      onClick={onCheckForUpdates}
+                      disabled={checkingUpdate}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors disabled:opacity-60 ${
+                        hasNewUpdate
+                          ? 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white'
+                          : 'bg-[var(--bg-elevated)] hover:bg-white/10 border border-[var(--border-hairline)] text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
+                      {checkingUpdate
+                        ? 'Verificando...'
+                        : hasNewUpdate
+                        ? 'Ver atualização'
+                        : 'Verificar atualizações'}
+                    </button>
+                  ) : (
+                    <span className="text-xs font-semibold text-emerald-400">Atualizado</span>
+                  )}
                 </div>
               </div>
             )}

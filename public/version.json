@@ -1,0 +1,84 @@
+{
+  "version": "2.3.4",
+  "releasedAt": "20/12/2026",
+  "title": "Atualização v2.3.4 — Correção de Cache e Atualização Real no App",
+  "summary": "O aplicativo Windows e o site /download agora não ficam mais presos em versões antigas guardadas pelo Service Worker.",
+  "highlights": [
+    "Removido o cache offline de index.html/JS no Service Worker (era o motivo de continuar abrindo o visual antigo com Skins prontas e PC | Celular).",
+    "O instalador Windows agora fecha somente a janela antiga do TnTxk e limpa o cache antigo do app preservando suas instâncias, nick e skin.",
+    "Cabeçalhos no-store aplicados em sw.js, registerSW.js, manifest e index.html para atualizar instantaneamente."
+  ],
+  "history": [
+    {
+      "version": "2.3.4",
+      "releasedAt": "20/12/2026",
+      "notes": [
+        "Service Worker corrigido para nunca prender o app ou o site em versões antigas.",
+        "Instalador Windows agora limpa o cache antigo preservando nick, instâncias e skin."
+      ]
+    },
+    {
+      "version": "2.3.3",
+      "releasedAt": "20/12/2026",
+      "notes": [
+        "Site /download agora detecta novas versões automaticamente e avisa para atualizar.",
+        "Seção Novidades e botão de download sempre mostrando a versão mais recente."
+      ]
+    },
+    {
+      "version": "2.3.2",
+      "releasedAt": "19/12/2026",
+      "notes": [
+        "Reparo automático do Java 21 quando falta lib\\jvm.cfg.",
+        "Extração confiável do Java via ZipFile e verificação de integridade antes de abrir o jogo."
+      ]
+    },
+    {
+      "version": "2.3.1",
+      "releasedAt": "19/12/2026",
+      "notes": [
+        "Correção de UTF-8 BOM em launcher_profiles.json e 1.21.11.json para Forge/NeoForge.",
+        "Suporte real a Forge e NeoForge no app Desktop Windows e filtro de libs x86.",
+        "Tentativa automática sem authlib-injector se a 1.21.11 fechar com erro.",
+        "Correção da instalação automática de Fabric/e4mc e listagem real do Quilt."
+      ]
+    },
+    {
+      "version": "2.3.0",
+      "releasedAt": "19/12/2026",
+      "notes": [
+        "1.502 servidores reais do mundo inteiro na aba Servidores.",
+        "Fotos/banners reais, ícones, versões compatíveis, modos e status de jogadores ao vivo.",
+        "Filtros por região, modo, versão e PC + Celular."
+      ]
+    },
+    {
+      "version": "2.2.0",
+      "releasedAt": "19/12/2026",
+      "notes": [
+        "Capa oficial TnTxk em HD com logotipo TNT do launcher.",
+        "Removidas skins prontas e capas antigas.",
+        "Removido botão PC | Celular do topo.",
+        "Correção do aviso pós-atualização automática."
+      ]
+    },
+    {
+      "version": "2.1.0",
+      "releasedAt": "19/12/2026",
+      "notes": [
+        "Sistema automático de verificação de atualizações.",
+        "Launcher e Site de Download totalmente separados.",
+        "Correção do corte do botão Configurações no topo."
+      ]
+    },
+    {
+      "version": "2.0.0",
+      "releasedAt": "18/12/2026",
+      "notes": [
+        "Novo painel completo no aplicativo de PC com Modrinth, CurseForge, skins e capas.",
+        "Atalho do Windows com ícone TNT oficial embutido offline.",
+        "Nova página independente de download em /download."
+      ]
+    }
+  ]
+}

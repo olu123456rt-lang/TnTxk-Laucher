@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Archive,
   ArrowLeftRight,
@@ -43,6 +43,14 @@ import { SettingsModal, SettingsTabId } from './components/SettingsModal';
 import { SkinsCapesView } from './components/SkinsCapesView';
 import { SklauncherImportModal } from './components/SklauncherImportModal';
 import { TnTxkLogo } from './components/TnTxkLogo';
+import { UpdateBanner, UpdatedSuccessToast, UpdateModal } from './components/UpdateModal';
+import {
+  AppVersionInfo,
+  CURRENT_APP_VERSION,
+  INSTALLED_VERSION_STORAGE_KEY,
+  isNewerVersion,
+  JUST_UPDATED_STORAGE_KEY,
+} from './version';
 import {
   DEFAULT_ACCOUNTS,
   DEFAULT_INSTANCES,
@@ -215,6 +223,142 @@ export default function App() {
     }
     ogUrl.content = currentUrl;
   }, [isDownloadSiteMode]);
+
+  // Real in-app update checker:
+  // - If live /api/app/version is newer than this running bundle -> shows "Nova atualização disponível! Veja agora"
+  // - If this running bundle is newer than localStorage's last seen version -> shows "Atualizado para a vX.X.X! Ver o que atualizou"
+  // - Otherwise stays completely quiet
+  const [installedVersion, setInstalledVersion] = useState<string>(CURRENT_APP_VERSION);
+  const [latestUpdateInfo, setLatestUpdateInfo] = useState<AppVersionInfo>({
+    version: CURRENT_APP_VERSION,
+    releasedAt: '19/12/2026',
+    title: `Atualização v${CURRENT_APP_VERSION} do TnTxk Launcher`,
+    summary: 'Nova capa oficial TnTxk em HD com o logotipo do launcher e visual mais limpo.',
+    highlights: [],
+  });
+  const [showUpdateBanner, setShowUpdateBanner] = useState(false);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [isApplyingUpdate, setIsApplyingUpdate] = useState(false);
+  const [updatedSuccessVersion, setUpdatedSuccessVersion] = useState<string | null>(null);
+
+  const hasNewUpdate =
+    isNewerVersion(latestUpdateInfo.version, installedVersion) ||
+    isNewerVersion(latestUpdateInfo.version, CURRENT_APP_VERSION);
+
+  const checkForAppUpdate = useCallback(
+    async (manual = false) => {
+      if (isDownloadSiteMode) return;
+      setCheckingUpdate(true);
+      try {
+        let res = await fetch(`/api/app/version?t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) {
+          res = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' });
+        }
+        if (!res.ok) return;
+        const info = (await res.json()) as AppVersionInfo;
+        if (!info || !info.version) return;
+        setLatestUpdateInfo(info);
+
+        const newer = isNewerVersion(info.version, CURRENT_APP_VERSION);
+
+        if (newer) {
+          setShowUpdateBanner(true);
+          if (manual) {
+            setUpdateModalOpen(true);
+          }
+        } else if (manual) {
+          setUpdateModalOpen(true);
+        }
+      } catch {
+        // Offline or unreachable — keep current version silently
+      } finally {
+        setCheckingUpdate(false);
+      }
+    },
+    [isDownloadSiteMode]
+  );
+
+  useEffect(() => {
+    if (isDownloadSiteMode) return;
+    try {
+      const justUpdated = localStorage.getItem(JUST_UPDATED_STORAGE_KEY);
+      const lastSeen = localStorage.getItem(INSTALLED_VERSION_STORAGE_KEY);
+      if (justUpdated) {
+        localStorage.removeItem(JUST_UPDATED_STORAGE_KEY);
+        localStorage.setItem(INSTALLED_VERSION_STORAGE_KEY, CURRENT_APP_VERSION);
+        setUpdatedSuccessVersion(justUpdated);
+      } else if (lastSeen && isNewerVersion(CURRENT_APP_VERSION, lastSeen)) {
+        localStorage.setItem(INSTALLED_VERSION_STORAGE_KEY, CURRENT_APP_VERSION);
+        setUpdatedSuccessVersion(CURRENT_APP_VERSION);
+      } else if (!lastSeen) {
+        localStorage.setItem(INSTALLED_VERSION_STORAGE_KEY, CURRENT_APP_VERSION);
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    checkForAppUpdate(false);
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((regs) => regs.forEach((reg) => reg.update().catch(() => undefined)))
+        .catch(() => undefined);
+    }
+    const interval = window.setInterval(() => checkForAppUpdate(false), 5 * 60 * 1000);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        checkForAppUpdate(false);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [isDownloadSiteMode, checkForAppUpdate]);
+
+  const handleApplyUpdate = useCallback(async () => {
+    setIsApplyingUpdate(true);
+    const targetVersion = latestUpdateInfo.version || CURRENT_APP_VERSION;
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k).catch(() => false)));
+      }
+      if ('serviceWorker' in navigator) {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(
+          registrations.map(async (reg) => {
+            try {
+              await reg.update();
+              if (reg.waiting) {
+                reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+              }
+              await reg.unregister();
+            } catch {
+              // ignore individual SW errors
+            }
+          })
+        );
+      }
+    } catch {
+      // ignore cache clearing errors
+    }
+
+    try {
+      localStorage.setItem(INSTALLED_VERSION_STORAGE_KEY, targetVersion);
+      localStorage.setItem(JUST_UPDATED_STORAGE_KEY, targetVersion);
+    } catch {
+      // ignore storage errors
+    }
+    setInstalledVersion(targetVersion);
+    setShowUpdateBanner(false);
+
+    const url = new URL(window.location.href);
+    url.searchParams.set('v', targetVersion);
+    window.location.replace(url.toString());
+  }, [latestUpdateInfo.version]);
 
   const [settings, setSettings] = useState<LauncherSettings>(() => ({
     ...DEFAULT_LAUNCHER_SETTINGS,
@@ -1339,37 +1483,8 @@ export default function App() {
           </button>
         </nav>
 
-        {/* Zone 3: PC / Celular Mode Switcher + PWA Install + Settings */}
+        {/* Zone 3: PWA Install + Settings */}
         <div className="flex items-center gap-2 shrink-0">
-          <div
-            className="inline-flex items-center p-0.5 rounded-lg bg-[var(--bg-input)] border border-[var(--border-hairline)]"
-            title="Alternar entre edição PC (Windows) e Celular (Android)"
-          >
-            <button
-              type="button"
-              onClick={() => setSettings((prev) => ({ ...prev, deviceMode: 'pc' }))}
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                effectivePlatform === 'pc'
-                  ? 'bg-[var(--accent)] text-white'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <Monitor className="w-3 h-3" />
-              <span className="hidden sm:inline">PC</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSettings((prev) => ({ ...prev, deviceMode: 'mobile' }))}
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                effectivePlatform === 'mobile'
-                  ? 'bg-emerald-600 text-white'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <Smartphone className="w-3 h-3" />
-              <span className="hidden sm:inline">Celular</span>
-            </button>
-          </div>
 
           {!pwaInstalled && pwaInstallable && (
             <button
@@ -2492,6 +2607,10 @@ export default function App() {
           navigator.clipboard?.writeText(text).catch(() => {});
         }}
         isWindowsHost={isWindowsHost}
+        appVersion={installedVersion}
+        hasNewUpdate={hasNewUpdate}
+        checkingUpdate={checkingUpdate}
+        onCheckForUpdates={() => checkForAppUpdate(true)}
       />
 
       {/* Mobile Bottom Navigation Bar (App Celular experience) */}
@@ -2557,6 +2676,40 @@ export default function App() {
             </button>
           </div>
         </div>
+      )}
+
+      {/* Automatic Update Banner, Changelog Modal & Post-Update Toast */}
+      {showUpdateBanner && hasNewUpdate && !updateModalOpen && (
+        <UpdateBanner
+          updateInfo={latestUpdateInfo}
+          fromVersion={installedVersion}
+          onViewNow={() => {
+            setShowUpdateBanner(false);
+            setUpdateModalOpen(true);
+          }}
+          onDismiss={() => setShowUpdateBanner(false)}
+        />
+      )}
+
+      <UpdateModal
+        isOpen={updateModalOpen}
+        updateInfo={latestUpdateInfo}
+        currentVersion={installedVersion}
+        hasNewUpdate={hasNewUpdate}
+        isUpdating={isApplyingUpdate}
+        onClose={() => setUpdateModalOpen(false)}
+        onApplyUpdate={handleApplyUpdate}
+      />
+
+      {updatedSuccessVersion && !updateModalOpen && (
+        <UpdatedSuccessToast
+          version={updatedSuccessVersion}
+          onViewNotes={() => {
+            setUpdatedSuccessVersion(null);
+            setUpdateModalOpen(true);
+          }}
+          onClose={() => setUpdatedSuccessVersion(null)}
+        />
       )}
     </div>
   );

@@ -73,14 +73,47 @@ export const MinecraftCharacterCanvas: React.FC<MinecraftCharacterCanvasProps> =
       }
 
       let capeSource: CanvasImageSource | null = null;
+      let capeScaleX = 1;
+      let capeScaleY = 1;
+      let capeIsHd = false;
       try {
         if (customCapeDataUrl) {
-          capeSource = await loadImage(customCapeDataUrl);
+          const loaded = await loadImage(customCapeDataUrl);
+          capeSource = loaded;
+          capeScaleX = loaded.naturalWidth / 64 || 1;
+          capeScaleY = loaded.naturalHeight / 32 || 1;
+          capeIsHd = loaded.naturalWidth > 64;
+        } else if (capePresetId === 'tntxk') {
+          let logoImg: HTMLImageElement | null = null;
+          try {
+            logoImg = await loadImage('/src/assets/images/tntxk_tnt_logo_1797602250208.jpg');
+          } catch {
+            logoImg = null;
+          }
+          const built = buildPresetCapeCanvas('tntxk', logoImg);
+          if (built) {
+            capeSource = built;
+            capeScaleX = built.width / 64;
+            capeScaleY = built.height / 32;
+            capeIsHd = true;
+          }
         } else {
-          capeSource = buildPresetCapeCanvas(capePresetId);
+          const built = buildPresetCapeCanvas(capePresetId);
+          if (built) {
+            capeSource = built;
+            capeScaleX = built.width / 64;
+            capeScaleY = built.height / 32;
+            capeIsHd = built.width > 64;
+          }
         }
       } catch {
-        capeSource = buildPresetCapeCanvas(capePresetId);
+        const built = buildPresetCapeCanvas(capePresetId);
+        if (built) {
+          capeSource = built;
+          capeScaleX = built.width / 64;
+          capeScaleY = built.height / 32;
+          capeIsHd = built.width > 64;
+        }
       }
 
       if (cancelled) return;
@@ -129,7 +162,8 @@ export const MinecraftCharacterCanvas: React.FC<MinecraftCharacterCanvasProps> =
         uvLeft: [number, number, number, number],
         uvRight: [number, number, number, number],
         source: CanvasImageSource,
-        shade = true
+        shade = true,
+        smooth = false
       ) => {
         const projX = (x: number, z: number) => cx + (x * cos - z * sin) * unit;
         const projY = (y: number, z: number) => topY + y * unit + (z * cos + xTilt(z)) * 0;
@@ -214,6 +248,10 @@ export const MinecraftCharacterCanvas: React.FC<MinecraftCharacterCanvasProps> =
           const drawH = f.y2 - f.y1;
 
           ctx.save();
+          ctx.imageSmoothingEnabled = smooth;
+          if (smooth) {
+            ctx.imageSmoothingQuality = 'high';
+          }
           if (width < 0) {
             ctx.translate(drawX + drawW, f.y1);
             ctx.scale(-1, 1);
@@ -236,8 +274,14 @@ export const MinecraftCharacterCanvas: React.FC<MinecraftCharacterCanvasProps> =
         parts.push({ zOrder, renderFn });
       };
 
-      // Cape (behind torso at Z = -2.6, slightly tilted back)
+      // Cape (behind torso at Z = -3.0)
       if (capeSource) {
+        const sUv = (u: number, v: number, uw: number, vh: number): [number, number, number, number] => [
+          u * capeScaleX,
+          v * capeScaleY,
+          uw * capeScaleX,
+          vh * capeScaleY,
+        ];
         queuePart(0, -3.2, () => {
           drawPart(
             0,
@@ -246,11 +290,13 @@ export const MinecraftCharacterCanvas: React.FC<MinecraftCharacterCanvasProps> =
             10,
             16,
             0.8,
-            [12, 1, 10, 16], // front side of cape
-            [1, 1, 10, 16],  // outer back of cape
-            [0, 1, 1, 16],
-            [11, 1, 1, 16],
-            capeSource!
+            sUv(12, 1, 10, 16), // front/inner side of cape
+            sUv(1, 1, 10, 16),  // outer back of cape
+            sUv(0, 1, 1, 16),
+            sUv(11, 1, 1, 16),
+            capeSource!,
+            true,
+            capeIsHd
           );
         });
       }

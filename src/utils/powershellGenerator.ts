@@ -1,3 +1,4 @@
+import { CURRENT_APP_VERSION } from '../version';
 import { getRequiredJavaVersion } from '../data/launcherCatalog';
 import { Account, GameInstance } from '../types/launcher';
 import { renderPresetCapeDataUrl, renderPresetSkinDataUrl } from './skinPngGenerator';
@@ -198,8 +199,8 @@ if (-not (Test-Path $McVerDir)) { New-Item -ItemType Directory -Path $McVerDir -
 $McJsonPath = Join-Path $McVerDir "$McVersion.json"
 $McJarPath  = Join-Path $McVerDir "$McVersion.jar"
 
-$VerData = Invoke-RestMethod -Uri $VerEntry.url
-$VerData | ConvertTo-Json -Depth 25 | Set-Content -Path $McJsonPath -Encoding UTF8
+Invoke-WebRequest -Uri $VerEntry.url -OutFile $McJsonPath -UseBasicParsing -Headers @{ 'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) TnTxkLauncher/2.3.1' }
+$VerData = [IO.File]::ReadAllText($McJsonPath, [Text.Encoding]::UTF8) | ConvertFrom-Json
 
 if ($VerData.javaVersion -and $VerData.javaVersion.majorVersion) {
     $RequiredJava = [int]$VerData.javaVersion.majorVersion
@@ -237,12 +238,45 @@ function Get-JavaMajor([string]$javaExe) {
     return 0
 }
 
+function Test-JavaHealthy([string]$javaExe) {
+    if (-not $javaExe -or -not (Test-Path $javaExe)) { return $false }
+    try {
+        $binDir = Split-Path $javaExe -Parent
+        $homeDir = Split-Path $binDir -Parent
+        $hasJvmCfg = (Test-Path (Join-Path $homeDir 'lib\\jvm.cfg')) -or (Test-Path (Join-Path $homeDir 'jre\\lib\\amd64\\jvm.cfg')) -or (Test-Path (Join-Path $homeDir 'lib\\amd64\\jvm.cfg')) -or (Test-Path (Join-Path $homeDir 'lib\\i386\\jvm.cfg'))
+        $hasJvmDll = (Test-Path (Join-Path $binDir 'server\\jvm.dll')) -or (Test-Path (Join-Path $binDir 'client\\jvm.dll')) -or (Test-Path (Join-Path $homeDir 'jre\\bin\\server\\jvm.dll'))
+        if (-not $hasJvmCfg -or -not $hasJvmDll) { return $false }
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $javaExe
+        $psi.Arguments = '-version'
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        $psi.RedirectStandardError = $true
+        $psi.RedirectStandardOutput = $true
+        $p = [System.Diagnostics.Process]::Start($psi)
+        $err = $p.StandardError.ReadToEnd()
+        $out = $p.StandardOutput.ReadToEnd()
+        if (-not $p.WaitForExit(5000)) {
+            try { $p.Kill() } catch {}
+            return $false
+        }
+        $verOut = "$err $out"
+        if ($p.ExitCode -ne 0 -or $verOut -match 'could not open|jvm\\.cfg|Error occurred during initialization') {
+            return $false
+        }
+        return $true
+    } catch {
+        return $false
+    }
+}
+
 function Find-JavaPair([string]$basePath, [int]$targetMajor) {
     if (-not (Test-Path $basePath)) { return $null }
     $exes = Get-ChildItem -Path $basePath -Filter 'java.exe' -Recurse -ErrorAction SilentlyContinue
     foreach ($java in $exes) {
+        if (-not (Test-JavaHealthy $java.FullName)) { continue }
         $maj = Get-JavaMajor $java.FullName
-        if ($maj -eq $targetMajor -or ($maj -eq 0 -and $basePath -like "*java-$targetMajor*")) {
+        if ($maj -eq $targetMajor) {
             $jw = Join-Path $java.DirectoryName 'javaw.exe'
             return @{ Javaw = $(if (Test-Path $jw) { $jw } else { $java.FullName }); Java = $java.FullName }
         }
@@ -267,7 +301,7 @@ function Find-ExistingSystemJava([int]$targetMajor) {
     }
     try {
         $cmd = Get-Command 'java.exe' -ErrorAction SilentlyContinue
-        if ($cmd -and (Get-JavaMajor $cmd.Source) -eq $targetMajor) {
+        if ($cmd -and (Test-JavaHealthy $cmd.Source) -and (Get-JavaMajor $cmd.Source) -eq $targetMajor) {
             $jw = Join-Path (Split-Path $cmd.Source -Parent) 'javaw.exe'
             return @{ Javaw = $(if (Test-Path $jw) { $jw } else { $cmd.Source }); Java = $cmd.Source }
         }
@@ -276,6 +310,10 @@ function Find-ExistingSystemJava([int]$targetMajor) {
 }
 
 $JavaPair = Find-JavaPair $JavaBase $RequiredJava
+if (-not $JavaPair -and (Test-Path $JavaBase)) {
+    Write-Host "[Java] Instalacao local do Java $RequiredJava estava corrompida ou incompleta (ex: falta lib\\jvm.cfg). Reparando automaticamente..." -ForegroundColor Yellow
+    try { Remove-Item -LiteralPath $JavaBase -Recurse -Force -ErrorAction SilentlyContinue } catch {}
+}
 if (-not $JavaPair -and $ReuseSkOrMcDir) {
     $JavaPair = Find-ExistingSystemJava $RequiredJava
 }
@@ -286,6 +324,7 @@ if (-not $JavaPair) {
     }
     Write-Host "[Java] Baixando Eclipse Temurin Java $RequiredJava (Windows x64)..." -ForegroundColor Yellow
     $JavaZip = Join-Path $env:TEMP "tntxk-java-$RequiredJava.zip"
+    if (Test-Path $JavaZip) { Remove-Item -LiteralPath $JavaZip -Force -ErrorAction SilentlyContinue }
     $AdoptiumUrls = @(
         "https://api.adoptium.net/v3/binary/latest/$RequiredJava/ga/windows/x64/jre/hotspot/normal/eclipse",
         "https://api.adoptium.net/v3/binary/latest/$RequiredJava/ga/windows/x64/jdk/hotspot/normal/eclipse",
@@ -294,8 +333,8 @@ if (-not $JavaPair) {
     $JavaDownloaded = $false
     foreach ($u in $AdoptiumUrls) {
         try {
-            Invoke-WebRequest -Uri $u -OutFile $JavaZip -UseBasicParsing
-            if ((Test-Path $JavaZip) -and ((Get-Item $JavaZip).Length -gt 1048576)) {
+            Invoke-WebRequest -Uri $u -OutFile $JavaZip -UseBasicParsing -Headers @{ 'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) TnTxkLauncher/2.3.2' }
+            if ((Test-Path $JavaZip) -and ((Get-Item $JavaZip).Length -gt 10485760)) {
                 $JavaDownloaded = $true
                 break
             }
@@ -304,12 +343,20 @@ if (-not $JavaPair) {
     if (-not $JavaDownloaded) {
         throw "Nao foi possivel baixar o Java $RequiredJava automaticamente. Verifique sua conexao."
     }
-    if (Test-Path $JavaBase) { Remove-Item $JavaBase -Recurse -Force }
-    Expand-Archive -Path $JavaZip -DestinationPath $JavaBase -Force
-    Remove-Item $JavaZip -Force -ErrorAction SilentlyContinue
+    if (Test-Path $JavaBase) { Remove-Item -LiteralPath $JavaBase -Recurse -Force -ErrorAction SilentlyContinue }
+    New-Item -ItemType Directory -Path $JavaBase -Force | Out-Null
+    try {
+        [System.IO.Compression.ZipFile]::ExtractToDirectory($JavaZip, $JavaBase)
+    } catch {
+        Remove-Item -LiteralPath "$JavaBase\\*" -Recurse -Force -ErrorAction SilentlyContinue
+        Expand-Archive -LiteralPath $JavaZip -DestinationPath $JavaBase -Force
+    }
+    Remove-Item -LiteralPath $JavaZip -Force -ErrorAction SilentlyContinue
     $JavaPair = Find-JavaPair $JavaBase $RequiredJava
-    if (-not $JavaPair) { throw "Nao foi possivel localizar java.exe/javaw.exe Java $RequiredJava em $JavaBase" }
-    Write-Host "[Java] Java $RequiredJava pronto em $($JavaPair.Javaw)" -ForegroundColor Green
+    if (-not $JavaPair) {
+        throw "O Java $RequiredJava foi baixado mas a instalacao ficou incompleta (lib\\jvm.cfg ausente). Verifique antivirus/espaco em disco e tente novamente."
+    }
+    Write-Host "[Java] Java $RequiredJava pronto e verificado em $($JavaPair.Javaw)" -ForegroundColor Green
 } else {
     Write-Host "[Java] Usando Java $($RequiredJava): $($JavaPair.Javaw)" -ForegroundColor Green
 }
@@ -371,6 +418,7 @@ function Download-BatchFast([array]$items, [string]$label) {
     Write-Host "[$label] Baixando $($items.Count) arquivo(s)..." -ForegroundColor Cyan
     $http = New-Object System.Net.Http.HttpClient
     $http.Timeout = [TimeSpan]::FromSeconds(45)
+    try { $http.DefaultRequestHeaders.TryAddWithoutValidation('User-Agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) TnTxkLauncher/2.3.1') | Out-Null } catch {}
     $batchSize = 28
     for ($i = 0; $i -lt $items.Count; $i += $batchSize) {
         $end = [Math]::Min($i + $batchSize - 1, $items.Count - 1)
@@ -387,7 +435,7 @@ function Download-BatchFast([array]$items, [string]$label) {
                 [IO.File]::WriteAllBytes($t.Item.Path, $bytes)
             } catch {
                 try {
-                    Invoke-WebRequest -Uri $t.Item.Url -OutFile $t.Item.Path -UseBasicParsing
+                    Invoke-WebRequest -Uri $t.Item.Url -OutFile $t.Item.Path -UseBasicParsing -Headers @{ 'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) TnTxkLauncher/2.3.1' }
                 } catch {
                     Write-Host "  ! Falha ao baixar $($t.Item.Url)" -ForegroundColor DarkYellow
                 }
@@ -601,6 +649,44 @@ if ($LoaderType -eq 'fabric') {
             Collect-Args $FabricProf.arguments.game $ExtraGameArgs
         }
     }
+} elseif ($LoaderType -eq 'quilt') {
+    $QuiltLoaders = $null
+    try {
+        $QuiltLoaders = Invoke-RestMethod -Uri "https://meta.quiltmc.org/v3/versions/loader/$McVersion"
+    } catch {
+        $QuiltLoaders = $null
+    }
+    if (-not $QuiltLoaders -or $QuiltLoaders.Count -eq 0) {
+        Write-Host "[Quilt] A versao $McVersion nao possui suporte ao Quilt. Iniciando em modo Vanilla..." -ForegroundColor Yellow
+        $LoaderType = 'vanilla'
+    } else {
+        $ResolvedLoader = $LoaderVersion
+        $ValidQ = @($QuiltLoaders | ForEach-Object { [string]$_.loader.version })
+        if (-not $ResolvedLoader -or ($ValidQ -notcontains $ResolvedLoader)) {
+            $ResolvedLoader = $ValidQ[0]
+        }
+        Write-Host "[Quilt] Carregando Quilt Loader $ResolvedLoader..." -ForegroundColor Yellow
+        $QuiltUrl = "https://meta.quiltmc.org/v3/versions/loader/$McVersion/$ResolvedLoader/profile/json"
+        $QuiltProf = Invoke-RestMethod -Uri $QuiltUrl
+        $MainClass = $QuiltProf.mainClass
+        $VersionNameFinal = $QuiltProf.id
+        $MissingQuilt = @()
+        foreach ($ql in $QuiltProf.libraries) {
+            $rel = Resolve-MavenCoord $ql.name
+            $dest = Join-Path $LibrariesDir ($rel -replace '/', '\\')
+            if (-not (Try-CopySkLib $rel $dest)) {
+                $baseUrl = if ($ql.url) { $ql.url.TrimEnd('/') } else { 'https://maven.quiltmc.org/repository/release' }
+                $MissingQuilt += @{ Url = "$baseUrl/$rel"; Path = $dest }
+            }
+            $key = Get-LibKey $ql.name $rel
+            $ClasspathMap[$key] = $dest
+        }
+        Download-BatchFast $MissingQuilt 'Quilt'
+        if ($QuiltProf.arguments) {
+            Collect-Args $QuiltProf.arguments.jvm $ExtraJvmArgs
+            Collect-Args $QuiltProf.arguments.game $ExtraGameArgs
+        }
+    }
 } elseif ($LoaderType -eq 'neoforge' -or $LoaderType -eq 'forge') {
     $ResolvedLoader = $LoaderVersion
     $ForgeCoord = "$McVersion-$ResolvedLoader"
@@ -652,14 +738,35 @@ if ($LoaderType -eq 'fabric') {
         $InstallerDir = Join-Path $RootDir 'installers'
         if (-not (Test-Path $InstallerDir)) { New-Item -ItemType Directory -Path $InstallerDir -Force | Out-Null }
         $ProfilesFile = Join-Path $RootDir 'launcher_profiles.json'
-        if (-not (Test-Path $ProfilesFile)) { '{"profiles":{}}' | Set-Content -Path $ProfilesFile -Encoding UTF8 }
+        if (-not (Test-Path $ProfilesFile)) {
+            [IO.File]::WriteAllText($ProfilesFile, '{"profiles":{}}', (New-Object System.Text.UTF8Encoding $false))
+        } else {
+            # Remove eventual UTF-8 BOM antigo para evitar erro Gson nos instaladores Forge/NeoForge 1.21.11+
+            try {
+                $pfBytes = [IO.File]::ReadAllBytes($ProfilesFile)
+                if ($pfBytes.Length -ge 3 -and $pfBytes[0] -eq 0xEF -and $pfBytes[1] -eq 0xBB -and $pfBytes[2] -eq 0xBF) {
+                    $cleanPf = [Text.Encoding]::UTF8.GetString($pfBytes, 3, $pfBytes.Length - 3)
+                    [IO.File]::WriteAllText($ProfilesFile, $cleanPf, (New-Object System.Text.UTF8Encoding $false))
+                }
+            } catch {}
+        }
 
         $InstalledLoaderJson = $null
-        Get-ChildItem -Path $VersionsDir -Filter '*.json' -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
-            if ($InstalledLoaderJson) { return }
-            $dn = $_.Directory.Name
-            if (($LoaderType -eq 'neoforge' -and $dn -like "*neoforge*$ResolvedLoader*") -or ($LoaderType -eq 'forge' -and $dn -like "*$McVersion*forge*$ResolvedLoader*")) {
-                $InstalledLoaderJson = $_
+        $AllVerJsons = Get-ChildItem -Path $VersionsDir -Filter '*.json' -Recurse -ErrorAction SilentlyContinue
+        foreach ($vf in $AllVerJsons) {
+            $dn = $vf.Directory.Name
+            if (($LoaderType -eq 'neoforge' -and $dn -eq "neoforge-$ResolvedLoader") -or ($LoaderType -eq 'forge' -and $dn -eq "$McVersion-forge-$ResolvedLoader")) {
+                $InstalledLoaderJson = $vf
+                break
+            }
+        }
+        if (-not $InstalledLoaderJson) {
+            foreach ($vf in $AllVerJsons) {
+                $dn = $vf.Directory.Name
+                if (($LoaderType -eq 'neoforge' -and $dn -like "*neoforge*$ResolvedLoader*") -or ($LoaderType -eq 'forge' -and $dn -like "*$McVersion*forge*$ResolvedLoader*")) {
+                    $InstalledLoaderJson = $vf
+                    break
+                }
             }
         }
 
@@ -670,9 +777,9 @@ if ($LoaderType -eq 'fabric') {
                 "https://maven.minecraftforge.net/net/minecraftforge/forge/$ForgeCoord/forge-$ForgeCoord-installer.jar"
             }
             $InstJar = Join-Path $InstallerDir "$LoaderType-$McVersion-$ResolvedLoader-installer.jar"
-            if (-not (Test-Path $InstJar)) {
+            if (-not (Test-Path $InstJar) -or ((Get-Item $InstJar).Length -lt 50000)) {
                 Write-Host "[$LoaderType] Baixando instalador oficial ($InstUrl)..." -ForegroundColor Cyan
-                Invoke-WebRequest -Uri $InstUrl -OutFile $InstJar -UseBasicParsing
+                Invoke-WebRequest -Uri $InstUrl -OutFile $InstJar -UseBasicParsing -Headers @{ 'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) TnTxkLauncher/2.3.1' }
             }
             Write-Host "[$LoaderType] Instalando cliente (pode levar 15-30s)..." -ForegroundColor Cyan
             $prevEap = $ErrorActionPreference
@@ -688,6 +795,7 @@ if ($LoaderType -eq 'fabric') {
                 Where-Object {
                     $dn = $_.Directory.Name
                     ($LoaderType -eq 'neoforge' -and $dn -like "*neoforge*$ResolvedLoader*") -or
+                    ($LoaderType -eq 'forge' -and $dn -like "*$McVersion*forge*$ResolvedLoader*") -or
                     ($LoaderType -eq 'forge' -and $dn -like "*$McVersion*forge*")
                 } |
                 Sort-Object LastWriteTime -Descending |
@@ -703,6 +811,7 @@ if ($LoaderType -eq 'fabric') {
         $VersionNameFinal = $LoaderData.id
         $MissingLoaderLibs = @()
         foreach ($ll in $LoaderData.libraries) {
+            if ($ll.rules -and (-not (Test-LibRules $ll.rules))) { continue }
             if ($ll.downloads -and $ll.downloads.artifact) {
                 $rel = $ll.downloads.artifact.path
                 $dest = Join-Path $LibrariesDir ($rel -replace '/', '\\')
@@ -921,12 +1030,13 @@ if ($AccountType -eq 'microsoft') {
                         $FinalUuid = $mcProf.id
                         $FinalUser = $mcProf.name
                         $UserType = 'msa'
-                        @{
+                        $tokenJson = @{
                             access_token = $AccessToken
                             uuid = $FinalUuid
                             username = $FinalUser
                             expires_at = ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + 72000)
-                        } | ConvertTo-Json | Set-Content -Path $TokenCacheFile -Encoding UTF8
+                        } | ConvertTo-Json
+                        [IO.File]::WriteAllText($TokenCacheFile, $tokenJson, (New-Object System.Text.UTF8Encoding $false))
                         Write-Host "[Microsoft] Autenticado como $FinalUser!" -ForegroundColor Green
                         break
                     }
@@ -939,7 +1049,7 @@ if ($AccountType -eq 'microsoft') {
 }
 
 # 9. Montar argumentos finais substituindo todos os placeholders Mojang/Forge/Fabric
-$IncludeRawClientJar = ($LoaderType -eq 'vanilla') -or ($LoaderType -eq 'fabric') -or ($MainClass -like '*launchwrapper*')
+$IncludeRawClientJar = ($LoaderType -eq 'vanilla') -or ($LoaderType -eq 'fabric') -or ($LoaderType -eq 'quilt') -or ($MainClass -like '*launchwrapper*')
 if ($IncludeRawClientJar) {
     $ClasspathMap['minecraft:client'] = $McJarPath
 }
@@ -1274,12 +1384,12 @@ if ($UseLocalSkinServer) {
 try {
     $optsPath = Join-Path $InstanceDir 'options.txt'
     if (Test-Path $optsPath) {
-        $optsRaw = Get-Content $optsPath -Raw -ErrorAction SilentlyContinue
+        $optsRaw = [IO.File]::ReadAllText($optsPath, [Text.Encoding]::UTF8)
         if ($optsRaw -notmatch 'skipMultiplayerWarning:') {
-            Add-Content -Path $optsPath -Value 'skipMultiplayerWarning:true' -Encoding UTF8 -ErrorAction SilentlyContinue
+            [IO.File]::AppendAllText($optsPath, ([Environment]::NewLine + 'skipMultiplayerWarning:true' + [Environment]::NewLine), (New-Object System.Text.UTF8Encoding $false))
         }
     } else {
-        'skipMultiplayerWarning:true' | Set-Content -Path $optsPath -Encoding UTF8 -ErrorAction SilentlyContinue
+        [IO.File]::WriteAllText($optsPath, ('skipMultiplayerWarning:true' + [Environment]::NewLine), (New-Object System.Text.UTF8Encoding $false))
     }
 } catch {}
 try {
@@ -1347,6 +1457,7 @@ if ($DirectServerAddr) {
     Write-Host "[Multiplayer] Conectando direto no amigo/servidor: $($srvHost):$($srvPort)" -ForegroundColor Cyan
 }
 
+$UsedAuthlibAgent = ($SkinPort -gt 0 -and (Test-Path $AuthlibJar))
 Write-Host "[TnTxk] Abrindo janela do Minecraft ($McVersion - $LoaderType)..." -ForegroundColor Green
 $JvmArgsArray = $FinalJvmArgs.ToArray()
 Push-Location $InstanceDir
@@ -1355,6 +1466,14 @@ try {
     $ErrorActionPreference = 'Continue'
     & $JavaPair.Java @JvmArgsArray
     $ExitCode = $LASTEXITCODE
+    if ($ExitCode -ne 0 -and $UsedAuthlibAgent) {
+        Write-Host ""
+        Write-Host "[Skin] O jogo fechou (codigo $ExitCode) com o injetor de skin local ativo." -ForegroundColor Yellow
+        Write-Host "[Skin] Tentando abrir $McVersion ($LoaderType) novamente sem o injetor de skin..." -ForegroundColor Cyan
+        $RetryArgs = @($FinalJvmArgs | Where-Object { $_ -notlike '-javaagent:*authlib-injector*' -and $_ -notlike '-Dauthlibinjector.*' })
+        & $JavaPair.Java @RetryArgs
+        $ExitCode = $LASTEXITCODE
+    }
 } finally {
     $ErrorActionPreference = $prevEapGame
     Pop-Location
@@ -1366,7 +1485,21 @@ try {
     }
 }
 if ($ExitCode -ne 0) {
-    Write-Host "[TnTxk] O jogo encerrou com codigo $ExitCode. Verifique os logs acima." -ForegroundColor Red
+    Write-Host "[TnTxk] O jogo encerrou com codigo $ExitCode. Resumo do erro:" -ForegroundColor Red
+    try {
+        $crashDir = Join-Path $InstanceDir 'crash-reports'
+        $latestCrash = if (Test-Path $crashDir) { Get-ChildItem -Path $crashDir -Filter '*.txt' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1 } else { $null }
+        if ($latestCrash -and $latestCrash.LastWriteTime -gt (Get-Date).AddMinutes(-5)) {
+            Write-Host "[Crash Report] $($latestCrash.Name):" -ForegroundColor Yellow
+            Get-Content -LiteralPath $latestCrash.FullName -TotalCount 35 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ -ForegroundColor DarkYellow }
+        } else {
+            $logFile = Join-Path (Join-Path $InstanceDir 'logs') 'latest.log'
+            if (Test-Path $logFile) {
+                Write-Host "[latest.log] Ultimas linhas:" -ForegroundColor Yellow
+                Get-Content -LiteralPath $logFile -Tail 25 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ -ForegroundColor DarkYellow }
+            }
+        }
+    } catch {}
     if (-not $IsEmbedded) { Read-Host "Pressione ENTER para sair" }
     exit $ExitCode
 }
@@ -1421,7 +1554,7 @@ function Load-Config {
 }
 
 function Save-Config($cfg) {
-    $cfg | ConvertTo-Json -Depth 10 | Set-Content -Path $ConfigFile -Encoding UTF8
+    [IO.File]::WriteAllText($ConfigFile, ($cfg | ConvertTo-Json -Depth 10), (New-Object System.Text.UTF8Encoding $false))
 }
 
 function Get-ReqJava([string]$ver) {
@@ -1602,7 +1735,17 @@ $AddBtn.Add_Click({
             }
         } catch {}
     } elseif ($ldr -eq 'neoforge') {
-        $lVer = '21.1.124-beta'
+        $lVer = '21.11.48'
+        try {
+            $neoXml = Invoke-RestMethod -Uri 'https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml'
+            $neoList = @($neoXml.metadata.versioning.versions.version | ForEach-Object { [string]$_ })
+            $vp = $verTxt.Split('.')
+            $pref = if ([int]$vp[0] -ge 26) { "$verTxt." } else { "$($vp[1]).$(if ($vp.Count -ge 3) { $vp[2] } else { '0' })." }
+            $neoMatch = @($neoList | Where-Object { $_.StartsWith($pref) })
+            if ($neoMatch.Count -gt 0) { $lVer = $neoMatch[$neoMatch.Count - 1] }
+        } catch {}
+    } elseif ($ldr -eq 'forge') {
+        $lVer = ''
     }
     $newList = @($Cfg.instances) + @([PSCustomObject]@{
         name = $NameBox.Text.Trim()
@@ -1798,10 +1941,28 @@ $PlayBtn.Add_Click({
         return 0
     }
 
+    function Test-JavaOk([string]$jExe) {
+        if (-not $jExe -or -not (Test-Path $jExe)) { return $false }
+        try {
+            $bDir = Split-Path $jExe -Parent
+            $hDir = Split-Path $bDir -Parent
+            $hasCfg = (Test-Path (Join-Path $hDir 'lib\\jvm.cfg')) -or (Test-Path (Join-Path $hDir 'jre\\lib\\amd64\\jvm.cfg')) -or (Test-Path (Join-Path $hDir 'lib\\amd64\\jvm.cfg'))
+            $hasDll = (Test-Path (Join-Path $bDir 'server\\jvm.dll')) -or (Test-Path (Join-Path $bDir 'client\\jvm.dll')) -or (Test-Path (Join-Path $hDir 'jre\\bin\\server\\jvm.dll'))
+            if (-not $hasCfg -or -not $hasDll) { return $false }
+            $psi = New-Object System.Diagnostics.ProcessStartInfo($jExe, '-version')
+            $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardError = $true; $psi.RedirectStandardOutput = $true
+            $p = [System.Diagnostics.Process]::Start($psi)
+            $vo = $p.StandardError.ReadToEnd() + ' ' + $p.StandardOutput.ReadToEnd()
+            if (-not $p.WaitForExit(5000)) { try { $p.Kill() } catch {}; return $false }
+            return ($p.ExitCode -eq 0 -and ($vo -notmatch 'could not open|jvm\\.cfg'))
+        } catch { return $false }
+    }
+
     function Find-JavaForMajor([int]$maj, [string]$localDir, [string]$skDir) {
         if (Test-Path $localDir) {
             $j = Get-ChildItem -Path $localDir -Filter 'java.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($j) { return $j.FullName }
+            if ($j -and (Test-JavaOk $j.FullName)) { return $j.FullName }
+            try { Remove-Item -LiteralPath $localDir -Recurse -Force -ErrorAction SilentlyContinue } catch {}
         }
         $roots = @(
             (Join-Path $skDir 'runtime'),
@@ -1816,12 +1977,12 @@ $PlayBtn.Add_Click({
             if (-not $r -or -not (Test-Path $r)) { continue }
             $exes = Get-ChildItem -Path $r -Filter 'java.exe' -Recurse -ErrorAction SilentlyContinue
             foreach ($ex in $exes) {
-                if ((Get-JavaMaj $ex.FullName) -eq $maj) { return $ex.FullName }
+                if ((Test-JavaOk $ex.FullName) -and (Get-JavaMaj $ex.FullName) -eq $maj) { return $ex.FullName }
             }
         }
         try {
             $cmd = Get-Command 'java.exe' -ErrorAction SilentlyContinue
-            if ($cmd -and (Get-JavaMaj $cmd.Source) -eq $maj) { return $cmd.Source }
+            if ($cmd -and (Test-JavaOk $cmd.Source) -and (Get-JavaMaj $cmd.Source) -eq $maj) { return $cmd.Source }
         } catch {}
         return $null
     }
@@ -1888,12 +2049,18 @@ $PlayBtn.Add_Click({
             [System.Windows.Forms.MessageBox]::Show("Nao foi possivel baixar o Java $reqJava automaticamente.", 'TnTxk - Erro Java') | Out-Null
             return
         }
-        if (Test-Path $javaDir) { Remove-Item $javaDir -Recurse -Force }
-        Expand-Archive -Path $zip -DestinationPath $javaDir -Force
-        Remove-Item $zip -Force -ErrorAction SilentlyContinue
+        if (Test-Path $javaDir) { Remove-Item -LiteralPath $javaDir -Recurse -Force -ErrorAction SilentlyContinue }
+        New-Item -ItemType Directory -Path $javaDir -Force | Out-Null
+        try {
+            [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $javaDir)
+        } catch {
+            Remove-Item -LiteralPath "$javaDir\\*" -Recurse -Force -ErrorAction SilentlyContinue
+            Expand-Archive -LiteralPath $zip -DestinationPath $javaDir -Force
+        }
+        Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
         $JavaObj = Get-ChildItem -Path $javaDir -Filter 'java.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-        if (-not $JavaObj) {
-            [System.Windows.Forms.MessageBox]::Show("Nao foi possivel encontrar java.exe apos extrair o Java $reqJava.", 'TnTxk - Erro Java') | Out-Null
+        if (-not $JavaObj -or (-not (Test-JavaOk $JavaObj.FullName))) {
+            [System.Windows.Forms.MessageBox]::Show("O Java $reqJava foi baixado mas ficou incompleto (falta lib\\jvm.cfg). Verifique antivirus ou espaco em disco e tente novamente.", 'TnTxk - Erro Java') | Out-Null
             return
         }
         $JavaPath = $JavaObj.FullName
@@ -1949,6 +2116,7 @@ function Download-Fast([array]$items, [string]$label) {
     Write-Host "[$label] Baixando $($items.Count) arquivo(s)..." -ForegroundColor Cyan
     $http = New-Object System.Net.Http.HttpClient
     $http.Timeout = [TimeSpan]::FromSeconds(45)
+    try { $http.DefaultRequestHeaders.TryAddWithoutValidation('User-Agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) TnTxkLauncher/2.3.1') | Out-Null } catch {}
     $bs = 28
     for ($i = 0; $i -lt $items.Count; $i += $bs) {
         $end = [Math]::Min($i + $bs - 1, $items.Count - 1)
@@ -1964,7 +2132,7 @@ function Download-Fast([array]$items, [string]$label) {
                 $bytes = $t.Task.GetAwaiter().GetResult()
                 [IO.File]::WriteAllBytes($t.Item.Path, $bytes)
             } catch {
-                try { Invoke-WebRequest -Uri $t.Item.Url -OutFile $t.Item.Path -UseBasicParsing } catch {}
+                try { Invoke-WebRequest -Uri $t.Item.Url -OutFile $t.Item.Path -UseBasicParsing -Headers @{ 'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) TnTxkLauncher/2.3.1' } } catch {}
             }
         }
     }
@@ -1984,6 +2152,7 @@ foreach ($lib in $VerData.libraries) {
         $ok = $false
         foreach ($r in $lib.rules) {
             if ($r.os -and $r.os.name -and $r.os.name -ne 'windows') { continue }
+            if ($r.os -and $r.os.arch -and $r.os.arch -eq 'x86') { continue }
             if ($r.action -eq 'allow') { $ok = $true } elseif ($r.action -eq 'disallow') { $ok = $false }
         }
     }
@@ -2080,6 +2249,93 @@ if ('__LOADER__' -eq 'fabric') {
         if ($fp.arguments) {
             Add-Args $fp.arguments.jvm $ExtraJvm
             Add-Args $fp.arguments.game $ExtraGame
+        }
+    }
+} elseif ('__LOADER__' -eq 'neoforge' -or '__LOADER__' -eq 'forge') {
+    $ldrType = '__LOADER__'
+    $lVer = '__LOADER_VER__'
+    $RootBase = Split-Path (Split-Path '__VER_DIR__' -Parent) -Parent
+    $VerRoot = Join-Path $RootBase 'versions'
+    $InstDirNeo = Join-Path $RootBase 'installers'
+    if (-not (Test-Path $InstDirNeo)) { New-Item -ItemType Directory -Path $InstDirNeo -Force | Out-Null }
+    $ProfJson = Join-Path $RootBase 'launcher_profiles.json'
+    if (-not (Test-Path $ProfJson)) {
+        [IO.File]::WriteAllText($ProfJson, '{"profiles":{}}', (New-Object System.Text.UTF8Encoding $false))
+    }
+    $McJsonDest = '__VER_DIR__\\__MC_VER__.json'
+    if (-not (Test-Path $McJsonDest)) {
+        [IO.File]::WriteAllText($McJsonDest, ($VerData | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding $false))
+    }
+    $ForgeCoord = "__MC_VER__-$lVer"
+    if ($ldrType -eq 'neoforge') {
+        try {
+            $nx = Invoke-RestMethod -Uri 'https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml'
+            $nl = @($nx.metadata.versioning.versions.version | ForEach-Object { [string]$_ })
+            $vp = '__MC_VER__'.Split('.')
+            $pref = if ([int]$vp[0] -ge 26) { '__MC_VER__.' } else { "$($vp[1]).$(if ($vp.Count -ge 3) { $vp[2] } else { '0' })." }
+            $nv = @($nl | Where-Object { $_.StartsWith($pref) })
+            if ($nv.Count -gt 0 -and (-not $lVer -or ($nv -notcontains $lVer))) { $lVer = $nv[$nv.Count - 1] }
+        } catch {}
+    } else {
+        try {
+            $fProm = Invoke-RestMethod -Uri 'https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json'
+            $fMeta = Invoke-RestMethod -Uri 'https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml'
+            $fAll = @($fMeta.metadata.versioning.versions.version | ForEach-Object { [string]$_ })
+            $fM = @($fAll | Where-Object { $_.StartsWith('__MC_VER__-') })
+            if ($fM.Count -gt 0) {
+                $ec = $fM | Where-Object { $_ -eq "__MC_VER__-$lVer" -or $_.StartsWith("__MC_VER__-$lVer-") } | Select-Object -First 1
+                if (-not $ec) {
+                    $pick = if ($fProm.promos.'__MC_VER__-recommended') { $fProm.promos.'__MC_VER__-recommended' } else { $fProm.promos.'__MC_VER__-latest' }
+                    if ($pick) { $ec = $fM | Where-Object { $_ -eq "__MC_VER__-$pick" -or $_.StartsWith("__MC_VER__-$pick-") } | Select-Object -First 1 }
+                    if (-not $ec) { $ec = $fM[$fM.Count - 1] }
+                    $lVer = $ec.Substring('__MC_VER__'.Length + 1)
+                }
+                $ForgeCoord = $ec
+            }
+        } catch {}
+    }
+    $InstProf = Get-ChildItem -Path $VerRoot -Filter '*.json' -Recurse -ErrorAction SilentlyContinue | Where-Object {
+        $dn = $_.Directory.Name
+        ($ldrType -eq 'neoforge' -and $dn -like "*neoforge*$lVer*") -or ($ldrType -eq 'forge' -and $dn -like "*__MC_VER__*forge*$lVer*")
+    } | Select-Object -First 1
+    if (-not $InstProf) {
+        $iUrl = if ($ldrType -eq 'neoforge') { "https://maven.neoforged.net/releases/net/neoforged/neoforge/$lVer/neoforge-$lVer-installer.jar" } else { "https://maven.minecraftforge.net/net/minecraftforge/forge/$ForgeCoord/forge-$ForgeCoord-installer.jar" }
+        $iJar = Join-Path $InstDirNeo "$ldrType-__MC_VER__-$lVer-installer.jar"
+        if (-not (Test-Path $iJar) -or ((Get-Item $iJar).Length -lt 50000)) {
+            Write-Host "[$ldrType] Baixando instalador oficial..." -ForegroundColor Cyan
+            Invoke-WebRequest -Uri $iUrl -OutFile $iJar -UseBasicParsing -Headers @{ 'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) TnTxkLauncher/2.3.1' }
+        }
+        Write-Host "[$ldrType] Instalando cliente..." -ForegroundColor Cyan
+        & '__JAVA_EXE__' -jar $iJar --installClient $RootBase
+        if ($LASTEXITCODE -ne 0) { throw "Instalador $ldrType falhou (codigo $LASTEXITCODE)." }
+        $InstProf = Get-ChildItem -Path $VerRoot -Filter '*.json' -Recurse -ErrorAction SilentlyContinue | Where-Object {
+            $dn = $_.Directory.Name
+            ($ldrType -eq 'neoforge' -and $dn -like "*neoforge*$lVer*") -or ($ldrType -eq 'forge' -and $dn -like "*__MC_VER__*forge*")
+        } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    }
+    if ($InstProf) {
+        $ld = Get-Content $InstProf.FullName -Raw | ConvertFrom-Json
+        $MainClass = $ld.mainClass
+        if ($ld.id) { $VerFinal = $ld.id }
+        $CpMap.Remove('minecraft:client')
+        $MissL = @()
+        foreach ($ll in $ld.libraries) {
+            if ($ll.downloads -and $ll.downloads.artifact) {
+                $rl = $ll.downloads.artifact.path
+                $dp = '__LIBS_DIR__\\' + ($rl -replace '/', '\\')
+                if (-not (Test-Path $dp) -and $ll.downloads.artifact.url) { $MissL += @{ Url = $ll.downloads.artifact.url; Path = $dp } }
+                $CpMap[(Get-Key $ll.name $rl)] = $dp
+            } elseif ($ll.name) {
+                $rl = Resolve-Coord $ll.name
+                $dp = '__LIBS_DIR__\\' + ($rl -replace '/', '\\')
+                if (-not (Test-Path $dp) -and $ll.url) { $MissL += @{ Url = "$($ll.url.TrimEnd('/'))/$rl"; Path = $dp } }
+                $CpMap[(Get-Key $ll.name $rl)] = $dp
+            }
+        }
+        Download-Fast $MissL $ldrType
+        if ($ld.arguments) {
+            Add-Args $ld.arguments.jvm $ExtraJvm
+            Add-Args $ld.arguments.game $ExtraGame
         }
     }
 }
@@ -2203,7 +2459,7 @@ export function generateSelfContainedBatchLauncher(ps1Script: string): string {
 
 export function generateWindowsDesktopInstallerBatch(appOrigin: string): string {
   const cleanOrigin = appOrigin.replace(/\/+$/, '');
-  const appLaunchUrl = `${cleanOrigin}/?desktop=1`;
+  const appLaunchUrl = `${cleanOrigin}/?desktop=1&v=${CURRENT_APP_VERSION}`;
   const safeAppUrl = escapePsSingle(appLaunchUrl);
   const executorPs1 = generateWindowsExecutorBridgeScript(cleanOrigin).replace(/\r?\n/g, '\r\n');
   const wrappedIcoB64 = TNTXK_ICON_ICO_BASE64.match(/.{1,120}/g)?.join('\r\n') || TNTXK_ICON_ICO_BASE64;
@@ -2237,6 +2493,16 @@ export function generateWindowsDesktopInstallerBatch(appOrigin: string): string 
     '$profileDir = Join-Path $inst \'app-profile\'',
     'if (-not (Test-Path $inst)) { New-Item -ItemType Directory -Path $inst -Force | Out-Null }',
     'if (-not (Test-Path $profileDir)) { New-Item -ItemType Directory -Path $profileDir -Force | Out-Null }',
+    '# Fecha apenas a janela antiga do TnTxk (sem tocar no navegador normal) e limpa cache/Service Worker antigo',
+    'try {',
+    '  $oldBrowsers = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { ($_.Name -match \'^(msedge|chrome)\\.exe$\') -and ($_.CommandLine -like \'*TnTxkLauncher*app-profile*\') }',
+    '  foreach ($bp in $oldBrowsers) { try { Stop-Process -Id $bp.ProcessId -Force -ErrorAction SilentlyContinue } catch {} }',
+    '  if ($oldBrowsers) { Start-Sleep -Milliseconds 600 }',
+    '} catch {}',
+    'foreach ($cacheSub in @(\'Service Worker\', \'Cache\', \'Code Cache\', \'GPUCache\')) {',
+    '  $cp = Join-Path (Join-Path $profileDir \'Default\') $cacheSub',
+    '  if (Test-Path $cp) { try { Remove-Item -LiteralPath $cp -Recurse -Force -ErrorAction SilentlyContinue } catch {} }',
+    '}',
     '$raw = [IO.File]::ReadAllText($env:TNTXK_SETUP_BAT, [Text.Encoding]::UTF8)',
     '$icoMarker = \'###TNTXK_\' + \'ICO_B64###\'',
     '$execMarker = \'###TNTXK_\' + \'EXEC_PS1###\'',
@@ -2260,7 +2526,7 @@ export function generateWindowsDesktopInstallerBatch(appOrigin: string): string 
     '  \'$inst = Join-Path $env:LOCALAPPDATA "TnTxkLauncher"\',',
     '  \'$execPs1 = Join-Path $inst "TnTxk-Executor.ps1"\',',
     '  \'$profileDir = Join-Path $inst "app-profile"\',',
-    `  '$appUrl = "${safeAppUrl}"',`,
+    `  '$appUrl = "${safeAppUrl}&t=" + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()',`,
     '  \'$alive = $false\',',
     '  \'try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:25595/ping" -UseBasicParsing -TimeoutSec 1; if ($r.StatusCode -eq 200) { $alive = $true } } catch {}\',',
     '  \'if (-not $alive -and (Test-Path $execPs1)) {\',',

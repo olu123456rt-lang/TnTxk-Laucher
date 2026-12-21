@@ -90,7 +90,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
         uuid: generateOfflineUuid(`ms:${email}:${nick}`),
         skinPresetId: 'steve',
         skinModel: 'classic',
-        capePresetId: 'migrator',
+        capePresetId: 'tntxk',
         createdAt: Date.now(),
       };
       onAddAccount(newAcc);

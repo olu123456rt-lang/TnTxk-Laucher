@@ -17,6 +17,11 @@ interface MojangVersion {
 }
 
 const FALLBACK_VERSIONS: MojangVersion[] = [
+  { id: '1.21.11', type: 'release', releaseTime: '2025-12-09T12:23:30+00:00' },
+  { id: '1.21.10', type: 'release', releaseTime: '2025-10-07T12:00:00+00:00' },
+  { id: '1.21.8', type: 'release', releaseTime: '2025-07-17T12:00:00+00:00' },
+  { id: '1.21.7', type: 'release', releaseTime: '2025-06-30T12:00:00+00:00' },
+  { id: '1.21.6', type: 'release', releaseTime: '2025-06-17T12:00:00+00:00' },
   { id: '1.21.5', type: 'release', releaseTime: '2025-03-25T12:00:00+00:00' },
   { id: '1.21.4', type: 'release', releaseTime: '2024-12-03T12:00:00+00:00' },
   { id: '1.21.3', type: 'release', releaseTime: '2024-10-23T12:00:00+00:00' },
@@ -264,7 +269,7 @@ async function startServer() {
     res.type('text/html').send('google-site-verification: google2f027a4ec493e290.html');
   });
 
-  app.get('/sitemap.xml', (req, res) => {
+  app.get(['/sitemap.xml', '/download/sitemap.xml'], (req, res) => {
     const origin = getPublicOrigin(req);
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -280,6 +285,290 @@ async function startServer() {
   </url>
 </urlset>`;
     res.type('application/xml').send(xml);
+  });
+
+  app.get('/api/app/version', (_req, res) => {
+    const candidates = [
+      path.resolve(__dirname, 'public', 'version.json'),
+      path.resolve(__dirname, 'dist', 'version.json'),
+    ];
+    for (const filePath of candidates) {
+      if (fs.existsSync(filePath)) {
+        try {
+          const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+          res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+          return res.json(parsed);
+        } catch {
+          // fall through to next candidate
+        }
+      }
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    return res.json({
+      version: '2.3.4',
+      releasedAt: '20/12/2026',
+      title: 'TnTxk Launcher v2.3.4',
+      summary: 'Correção definitiva do cache do aplicativo desktop e do Service Worker.',
+      highlights: [
+        'Instalador Windows agora limpa o cache antigo do app sem apagar suas instâncias, nick ou skin.',
+        'Service Worker não prende mais o launcher ou o site em versões antigas.',
+      ],
+      history: [],
+    });
+  });
+
+  // Global Minecraft Servers Directory (1,500+ real verified servers via LunarClient/ServerMappings CDN)
+  interface CachedGlobalServer {
+    id: string;
+    name: string;
+    address: string;
+    description: string;
+    primaryVersion: string;
+    versionRange: string;
+    minecraftVersions: string[];
+    primaryRegion: string;
+    regions: string[];
+    languages: string[];
+    primaryGameType: string;
+    gameTypes: string[];
+    crossplay: boolean;
+    logoUrl: string;
+    bannerUrl: string;
+    primaryColor: string;
+    website?: string;
+    discord?: string;
+  }
+
+  let serverDirectoryCache: { fetchedAt: number; servers: CachedGlobalServer[] } | null = null;
+  const liveStatusCache = new Map<string, { fetchedAt: number; data: Record<string, unknown> }>();
+
+  const formatVersionRange = (versions: string[], primaryVersion?: string): string => {
+    const clean = versions.filter(Boolean);
+    if (clean.length === 0) return primaryVersion || 'Qualquer';
+    const parseSem = (v: string) =>
+      v
+        .replace(/\*/g, '0')
+        .split('.')
+        .map((n) => parseInt(n, 10) || 0);
+    const sorted = [...clean].sort((a, b) => {
+      const pa = parseSem(a);
+      const pb = parseSem(b);
+      for (let i = 0; i < 3; i += 1) {
+        if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) - (pb[i] ?? 0);
+      }
+      return 0;
+    });
+    const first = sorted[0].replace(/\.\*$/, '');
+    const last = sorted[sorted.length - 1].replace(/\.\*$/, '');
+    return first === last ? first : `${first} – ${last}`;
+  };
+
+  const getGlobalServersDirectory = async (): Promise<CachedGlobalServer[]> => {
+    const now = Date.now();
+    if (serverDirectoryCache && now - serverDirectoryCache.fetchedAt < 30 * 60 * 1000) {
+      return serverDirectoryCache.servers;
+    }
+    const resp = await fetch('https://servermappings.lunarclientcdn.com/servers.json', {
+      signal: AbortSignal.timeout(12000),
+      headers: { 'User-Agent': 'TnTxk-Launcher/2.3.0' },
+    });
+    if (!resp.ok) {
+      if (serverDirectoryCache) return serverDirectoryCache.servers;
+      throw new Error(`HTTP ${resp.status}`);
+    }
+    const raw = (await resp.json()) as Array<Record<string, any>>;
+    const normalized: CachedGlobalServer[] = raw
+      .filter((s) => s && !s.inactive && typeof s.primaryAddress === 'string' && s.primaryAddress.trim())
+      .map((s) => {
+        const versions = Array.isArray(s.minecraftVersions) ? (s.minecraftVersions as string[]) : [];
+        const localizedDesc =
+          s.localizedDescriptions?.['pt-BR'] ||
+          s.localizedDescriptions?.['pt-PT'] ||
+          s.description ||
+          '';
+        const regions = Array.isArray(s.regions)
+          ? (s.regions as string[])
+          : s.primaryRegion
+            ? [String(s.primaryRegion)]
+            : [];
+        const languages = Array.isArray(s.languages)
+          ? (s.languages as string[])
+          : s.primaryLanguage
+            ? [String(s.primaryLanguage)]
+            : [];
+        const gameTypes = Array.isArray(s.gameTypes) ? (s.gameTypes as string[]) : [];
+        const images = (s.images || {}) as Record<string, string>;
+        const primaryRegion = String(s.primaryRegion || regions[0] || 'GLOBAL');
+        return {
+          id: String(s.id || s.primaryAddress),
+          name: String(s.name || s.primaryAddress),
+          address: String(s.primaryAddress).trim(),
+          description: String(localizedDesc).trim(),
+          primaryVersion: String(s.primaryMinecraftVersion || versions[0] || ''),
+          versionRange: formatVersionRange(versions, s.primaryMinecraftVersion),
+          minecraftVersions: versions,
+          primaryRegion,
+          regions,
+          languages,
+          primaryGameType: String(s.primaryGameType || gameTypes[0] || ''),
+          gameTypes,
+          crossplay: Boolean(s.crossplay),
+          logoUrl: String(images['logo-128'] || images['logo-256'] || images.logo || ''),
+          bannerUrl: String(images['background-480'] || images['background-720'] || images.background || ''),
+          primaryColor: String(s.primaryColor || '#7C6CF0'),
+          website: typeof s.website === 'string' && s.website.startsWith('http') ? s.website : undefined,
+          discord:
+            typeof s.socials?.discord === 'string' && s.socials.discord.startsWith('http')
+              ? s.socials.discord
+              : undefined,
+        };
+      });
+
+    // Prioritize servers with BR/PT language, banners & popular modes so the first page shines
+    normalized.sort((a, b) => {
+      const aPt = a.languages.includes('pt-BR') || a.languages.includes('pt-PT') ? 1 : 0;
+      const bPt = b.languages.includes('pt-BR') || b.languages.includes('pt-PT') ? 1 : 0;
+      if (aPt !== bPt) return bPt - aPt;
+      const aRich = (a.bannerUrl ? 2 : 0) + (a.logoUrl ? 1 : 0);
+      const bRich = (b.bannerUrl ? 2 : 0) + (b.logoUrl ? 1 : 0);
+      if (aRich !== bRich) return bRich - aRich;
+      return a.name.localeCompare(b.name);
+    });
+
+    serverDirectoryCache = { fetchedAt: now, servers: normalized };
+    return normalized;
+  };
+
+  app.get('/api/servers/directory', async (req, res) => {
+    try {
+      const all = await getGlobalServersDirectory();
+      const q = String(req.query.q || '').trim().toLowerCase();
+      const region = String(req.query.region || 'ALL').trim().toUpperCase();
+      const gameType = String(req.query.gameType || 'ALL').trim();
+      const version = String(req.query.version || '').trim().toLowerCase();
+      const crossplay = String(req.query.crossplay || '') === 'true';
+      const limit = Math.min(60, Math.max(6, Number(req.query.limit) || 24));
+      const requestedPage = Math.max(1, Number(req.query.page) || 1);
+
+      const gameTypeCounts = new Map<string, number>();
+      for (const s of all) {
+        for (const gt of s.gameTypes) {
+          gameTypeCounts.set(gt, (gameTypeCounts.get(gt) || 0) + 1);
+        }
+      }
+      const topGameTypes = [...gameTypeCounts.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 20)
+        .map(([name, count]) => ({ name, count }));
+
+      const filtered = all.filter((s) => {
+        if (region === 'BR') {
+          if (!s.languages.includes('pt-BR') && !s.languages.includes('pt-PT')) return false;
+        } else if (region !== 'ALL') {
+          if (s.primaryRegion !== region && !s.regions.includes(region)) return false;
+        }
+        if (gameType !== 'ALL') {
+          const target = gameType.toLowerCase();
+          if (
+            !s.gameTypes.some((gt) => gt.toLowerCase() === target) &&
+            s.primaryGameType.toLowerCase() !== target
+          ) {
+            return false;
+          }
+        }
+        if (crossplay && !s.crossplay) return false;
+        if (version) {
+          const matchVer =
+            s.minecraftVersions.some((v) => v.toLowerCase().includes(version)) ||
+            s.primaryVersion.toLowerCase().includes(version) ||
+            s.versionRange.toLowerCase().includes(version);
+          if (!matchVer) return false;
+        }
+        if (q) {
+          const hay = `${s.name} ${s.address} ${s.description} ${s.gameTypes.join(' ')} ${s.languages.join(' ')}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const totalPages = Math.max(1, Math.ceil(filtered.length / limit));
+      const page = Math.min(requestedPage, totalPages);
+      const start = (page - 1) * limit;
+
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.json({
+        total: all.length,
+        filteredTotal: filtered.length,
+        page,
+        totalPages,
+        limit,
+        gameTypes: topGameTypes,
+        servers: filtered.slice(start, start + limit),
+      });
+    } catch (err) {
+      console.error('Error loading global servers directory:', err);
+      res.status(502).json({ error: 'Falha ao consultar o catálogo global de servidores.' });
+    }
+  });
+
+  app.get('/api/servers/status', async (req, res) => {
+    const ip = String(req.query.ip || '').trim().toLowerCase();
+    if (!ip || ip.length > 120 || /[^a-z0-9.:-]/.test(ip)) {
+      return res.status(400).json({ error: 'Endereço de servidor inválido.' });
+    }
+    const now = Date.now();
+    const cached = liveStatusCache.get(ip);
+    if (cached && now - cached.fetchedAt < 60 * 1000) {
+      return res.json(cached.data);
+    }
+
+    try {
+      let result: Record<string, unknown> | null = null;
+      try {
+        const r = await fetch(`https://api.mcstatus.io/v2/status/java/${encodeURIComponent(ip)}`, {
+          signal: AbortSignal.timeout(6000),
+        });
+        if (r.ok) {
+          const j = (await r.json()) as Record<string, any>;
+          result = {
+            online: Boolean(j.online),
+            playersOnline: Number(j.players?.online ?? 0),
+            playersMax: Number(j.players?.max ?? 0),
+            versionName: String(j.version?.name_clean || j.version?.name_raw || ''),
+            motdClean: String(j.motd?.clean || '').trim(),
+            iconDataUrl: typeof j.icon === 'string' ? j.icon : undefined,
+          };
+        }
+      } catch {
+        // try fallback provider
+      }
+
+      if (!result) {
+        const r2 = await fetch(`https://api.mcsrvstat.us/3/${encodeURIComponent(ip)}`, {
+          signal: AbortSignal.timeout(6000),
+          headers: { 'User-Agent': 'TnTxk-Launcher/2.3.0' },
+        });
+        if (r2.ok) {
+          const j2 = (await r2.json()) as Record<string, any>;
+          result = {
+            online: Boolean(j2.online),
+            playersOnline: Number(j2.players?.online ?? 0),
+            playersMax: Number(j2.players?.max ?? 0),
+            versionName: String(j2.version || ''),
+            motdClean: Array.isArray(j2.motd?.clean) ? j2.motd.clean.join('\n').trim() : '',
+            iconDataUrl: typeof j2.icon === 'string' ? j2.icon : undefined,
+          };
+        }
+      }
+
+      if (!result) {
+        return res.status(502).json({ error: 'Servidor não respondeu ao ping.' });
+      }
+      liveStatusCache.set(ip, { fetchedAt: now, data: result });
+      return res.json(result);
+    } catch {
+      return res.status(502).json({ error: 'Falha ao consultar status do servidor.' });
+    }
   });
 
   app.get('/api/system/info', (_req, res) => {
@@ -1022,7 +1311,7 @@ exec python3 "$ROOT_DIR/bridge.py"
       return res.json(cachedVersions);
     } catch {
       const fallback: CachedVersions = {
-        latest: { release: '1.21.5', snapshot: '25w10a' },
+        latest: { release: '1.21.11', snapshot: '25w10a' },
         versions: FALLBACK_VERSIONS,
         source: 'fallback',
         fetchedAt: now,
@@ -1152,7 +1441,46 @@ exec python3 "$ROOT_DIR/bridge.py"
       }
     }
 
-    return res.json({ supported: true, versions: ['Estável'] });
+    if (loader === 'quilt') {
+      try {
+        const resp = await fetch(`https://meta.quiltmc.org/v3/versions/loader/${encodeURIComponent(mcVersion)}`, {
+          signal: AbortSignal.timeout(4500),
+        });
+        if (resp.status === 400 || resp.status === 404) {
+          return res.json({
+            supported: false,
+            versions: [],
+            reason: `O Quilt não possui builds para a versão ${mcVersion}.`,
+          });
+        }
+        if (resp.ok) {
+          const data = await resp.json();
+          if (Array.isArray(data) && data.length > 0) {
+            const list = data
+              .slice(0, 12)
+              .map((entry: { loader?: { version?: string } }) => entry.loader?.version)
+              .filter(Boolean);
+            if (list.length > 0) {
+              return res.json({ supported: true, versions: list });
+            }
+          }
+          return res.json({
+            supported: false,
+            versions: [],
+            reason: `O Quilt não possui builds publicadas para ${mcVersion}.`,
+          });
+        }
+      } catch {
+        // fall through to unsupported message
+      }
+      return res.json({
+        supported: false,
+        versions: [],
+        reason: `Não foi possível consultar o repositório do Quilt para ${mcVersion}.`,
+      });
+    }
+
+    return res.json({ supported: false, versions: [], reason: `Loader '${loader}' não suportado.` });
   });
 
   interface CurseForgeSeed {
@@ -1945,8 +2273,25 @@ exec python3 "$ROOT_DIR/bridge.py"
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        setHeaders: (res, filePath) => {
+          const base = path.basename(filePath);
+          if (
+            base === 'index.html' ||
+            base === 'version.json' ||
+            base === 'sw.js' ||
+            base === 'registerSW.js' ||
+            base === 'manifest.webmanifest' ||
+            /^workbox-.*\.js$/.test(base)
+          ) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+          }
+        },
+      })
+    );
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

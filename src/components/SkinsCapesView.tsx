@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Check, RotateCw, Shirt, Trash2, Upload } from 'lucide-react';
-import { CAPE_PRESETS, SKIN_PRESETS } from '../data/launcherCatalog';
+import { CAPE_PRESETS } from '../data/launcherCatalog';
 import { Account, SkinModelType } from '../types/launcher';
 import { MinecraftCharacterCanvas } from './MinecraftCharacterCanvas';
 
@@ -204,65 +204,20 @@ export const SkinsCapesView: React.FC<SkinsCapesViewProps> = ({ account, onUpdat
           )}
         </div>
 
-        {/* Presets Grid */}
+        {/* Official Cape Section */}
         <div className="lg:col-span-7 space-y-5">
-          {/* Skins */}
-          <div className="bg-[var(--bg-input)] border border-[var(--border-hairline)] rounded-2xl p-5">
-            <h2 className="text-sm font-bold text-[var(--text-primary)] mb-1">Skins prontas</h2>
-            <p className="text-xs text-[var(--text-muted)] mb-4">Escolha um visual rápido ou envie sua própria skin PNG</p>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {SKIN_PRESETS.map((preset) => {
-                const selected = !account.customSkinDataUrl && account.skinPresetId === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() =>
-                      onUpdateAccount({
-                        ...account,
-                        skinPresetId: preset.id,
-                        skinModel: preset.model,
-                        customSkinDataUrl: undefined,
-                      })
-                    }
-                    className={`flex items-center gap-3 p-3 rounded-xl border text-left transition-colors ${
-                      selected
-                        ? 'bg-[var(--accent-soft)] border-[var(--accent-border)]'
-                        : 'bg-[var(--bg-elevated)]/60 border-[var(--border-hairline)] hover:border-[var(--border-strong)]'
-                    }`}
-                  >
-                    <MinecraftCharacterCanvas
-                      skinPresetId={preset.id}
-                      skinModel={preset.model}
-                      capePresetId="none"
-                      mode="head"
-                      size={40}
-                      className="rounded shrink-0"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-semibold text-[var(--text-primary)] truncate">{preset.name}</div>
-                      <div className="text-[11px] text-[var(--text-muted)]">
-                        {preset.model === 'slim' ? 'Alex (Fino)' : 'Steve (Clássico)'}
-                      </div>
-                    </div>
-                    {selected && <Check className="w-4 h-4 text-[var(--accent)] shrink-0" />}
-                  </button>
-                );
-              })}
+          <div className="bg-[var(--bg-input)] border border-[var(--border-hairline)] rounded-2xl p-5 space-y-4">
+            <div>
+              <h2 className="text-sm font-bold text-[var(--text-primary)] mb-1">Capa Oficial do TnTxk</h2>
+              <p className="text-xs text-[var(--text-muted)]">
+                Use a capa oficial exclusiva com o símbolo do launcher ou envie sua própria skin/capa em PNG ao lado
+              </p>
             </div>
-          </div>
 
-          {/* Capes */}
-          <div className="bg-[var(--bg-input)] border border-[var(--border-hairline)] rounded-2xl p-5">
-            <h2 className="text-sm font-bold text-[var(--text-primary)] mb-1">Capas do Personagem</h2>
-            <p className="text-xs text-[var(--text-muted)] mb-4">
-              Selecione uma capa exclusiva do TnTxk ou envie um arquivo PNG personalizado
-            </p>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {CAPE_PRESETS.map((cape) => {
                 const selected = !account.customCapeDataUrl && account.capePresetId === cape.id;
+                const isTntxk = cape.id === 'tntxk';
                 return (
                   <button
                     key={cape.id}
@@ -273,31 +228,56 @@ export const SkinsCapesView: React.FC<SkinsCapesViewProps> = ({ account, onUpdat
                         capePresetId: cape.id,
                         customCapeDataUrl: undefined,
                       });
-                      if (cape.id !== 'none') setViewAngle('back');
+                      if (isTntxk) setViewAngle('back');
                     }}
-                    className={`flex items-center justify-between gap-2 p-3 rounded-xl border text-left transition-colors ${
+                    className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border text-left transition-colors ${
                       selected
-                        ? 'bg-[var(--accent-soft)] border-[var(--accent-border)]'
+                        ? isTntxk
+                          ? 'bg-red-950/35 border-amber-500/60 shadow-lg shadow-red-950/30'
+                          : 'bg-[var(--accent-soft)] border-[var(--accent-border)]'
                         : 'bg-[var(--bg-elevated)]/60 border-[var(--border-hairline)] hover:border-[var(--border-strong)]'
                     }`}
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div
-                        className="w-6 h-9 rounded border border-white/15 shrink-0 flex items-center justify-center"
-                        style={{
-                          backgroundColor: cape.id === 'none' ? '#0F172A' : cape.bgHex,
-                        }}
-                      >
-                        {cape.id !== 'none' && (
-                          <div
-                            className="w-2.5 h-4 rounded-xs"
-                            style={{ backgroundColor: cape.accentHex }}
-                          />
-                        )}
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      {isTntxk ? (
+                        <div className="relative w-12 h-[72px] rounded-md overflow-hidden shrink-0 border border-amber-400/75 shadow-md bg-gradient-to-b from-[#111320] via-[#4a0e19] to-[#8f151e] flex flex-col items-center justify-between py-1.5">
+                          <div className="w-full h-1 bg-amber-400/80 -mt-0.5" />
+                          <div className="w-8 h-8 rounded overflow-hidden border border-amber-300/90 shadow-sm bg-[#111622] flex items-center justify-center">
+                            <img
+                              src="/src/assets/images/tntxk_tnt_logo_1797602250208.jpg"
+                              alt="Emblema TNT Oficial"
+                              className="w-full h-full object-cover scale-110"
+                            />
+                          </div>
+                          <div className="flex flex-col items-center gap-0.5 w-full px-1">
+                            <div className="w-full h-[2px] bg-red-400/85" />
+                            <span className="text-[7px] font-extrabold tracking-widest text-amber-100 leading-none">
+                              TNTXK
+                            </span>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="w-12 h-[72px] rounded-md border border-white/15 bg-[#0F172A] shrink-0 flex items-center justify-center text-[10px] font-semibold text-[var(--text-muted)]">
+                          —
+                        </div>
+                      )}
+
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-[var(--text-primary)] truncate">
+                          {cape.name}
+                        </div>
+                        <div className="text-[11px] text-[var(--text-muted)] mt-0.5 leading-snug">
+                          {isTntxk
+                            ? 'Capa exclusiva com logotipo TNT e borda dourada'
+                            : 'Mostrar apenas sua skin, sem capa nas costas'}
+                        </div>
                       </div>
-                      <span className="text-xs font-semibold text-[var(--text-primary)] truncate">{cape.name}</span>
                     </div>
-                    {selected && <Check className="w-4 h-4 text-[var(--accent)] shrink-0" />}
+                    {selected && (
+                      <Check
+                        className={`w-4 h-4 shrink-0 ${isTntxk ? 'text-amber-400' : 'text-[var(--accent)]'}`}
+                      />
+                    )}
                   </button>
                 );
               })}

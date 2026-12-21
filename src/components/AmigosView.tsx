@@ -20,6 +20,7 @@ import {
   GameInstance,
   InstalledMod,
 } from '../types/launcher';
+import { GlobalServersExplorer } from './GlobalServersExplorer';
 import { InstanceIcon } from './InstanceIcon';
 
 interface AmigosViewProps {
@@ -56,6 +57,7 @@ export const AmigosView: React.FC<AmigosViewProps> = ({
   onSaveServer,
   onDeleteServer,
 }) => {
+  const [viewTab, setViewTab] = useState<'world' | 'friends'>('world');
   const [friendAddress, setFriendAddress] = useState('');
   const [friendLabel, setFriendLabel] = useState('');
   const [quickNick, setQuickNick] = useState('');
@@ -167,14 +169,15 @@ export const AmigosView: React.FC<AmigosViewProps> = ({
         );
         const data = await res.json();
         const best = Array.isArray(data?.versions) ? data.versions[0] : null;
-        if (!best?.version) {
+        const bestVersion = typeof best === 'string' ? best : best?.version;
+        if (!bestVersion) {
           setNetModStatus(
             `O Fabric ainda não está disponível para ${activeInstance.mcVersion}. Use Radmin VPN + Abrir para LAN no Vanilla.`
           );
           return;
         }
         targetLoader = 'fabric';
-        targetLoaderVer = best.version;
+        targetLoaderVer = bestVersion;
       }
 
       const nextMods: InstalledMod[] = [...activeInstance.mods];
@@ -315,6 +318,44 @@ export const AmigosView: React.FC<AmigosViewProps> = ({
         )}
       </div>
 
+      {/* Sub-navigation switcher: 1,500+ Global Servers vs Amigos / LAN */}
+      <div className="inline-flex items-center p-1 rounded-xl bg-[var(--bg-input)] border border-[var(--border-hairline)] gap-1">
+        <button
+          type="button"
+          onClick={() => setViewTab('world')}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors ${
+            viewTab === 'world'
+              ? 'bg-[var(--accent)] text-white'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          <Globe className="w-3.5 h-3.5" />
+          Servidores do Mundo (1.500+)
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewTab('friends')}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors ${
+            viewTab === 'friends'
+              ? 'bg-[var(--accent)] text-white'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          <Users className="w-3.5 h-3.5" />
+          Amigos / LAN & Salvos ({savedServers.length})
+        </button>
+      </div>
+
+      {viewTab === 'world' ? (
+        <GlobalServersExplorer
+          activeInstance={activeInstance}
+          savedServers={savedServers}
+          disableSkinForMultiplayer={disableSkinForMultiplayer}
+          onSaveServer={onSaveServer}
+          onLaunchServer={onLaunchWithMultiplayer}
+        />
+      ) : (
+        <>
       {/* Live Preflight Check Row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Account & Nick Check */}
@@ -714,6 +755,8 @@ export const AmigosView: React.FC<AmigosViewProps> = ({
           </div>
         </section>
       </div>
+        </>
+      )}
     </div>
   );
 };

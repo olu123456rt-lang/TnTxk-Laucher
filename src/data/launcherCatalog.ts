@@ -209,20 +209,20 @@ export interface CapePreset {
   name: string;
   bgHex: string;
   accentHex: string;
-  pattern: 'none' | 'tnt' | 'creeper' | 'pickaxe' | 'cherry' | 'migrator' | 'stars';
+  pattern: 'none' | 'tnt';
 }
 
 export const CAPE_PRESETS: CapePreset[] = [
   { id: 'none', name: 'Sem Capa', bgHex: 'transparent', accentHex: 'transparent', pattern: 'none' },
-  { id: 'tntxk', name: 'TnTxk Oficial', bgHex: '#991B1B', accentHex: '#F8FAFC', pattern: 'tnt' },
-  { id: 'migrator', name: 'Migrator', bgHex: '#7F1D1D', accentHex: '#FACC15', pattern: 'migrator' },
-  { id: 'minecon_2011', name: 'MineCon 2011', bgHex: '#B91C1C', accentHex: '#111827', pattern: 'creeper' },
-  { id: 'minecon_2016', name: 'MineCon 2016', bgHex: '#334155', accentHex: '#CBD5E1', pattern: 'stars' },
-  { id: 'cherry', name: 'Cherry Blossom', bgHex: '#F472B6', accentHex: '#FCE7F3', pattern: 'cherry' },
-  { id: 'vanilla', name: 'Capa Vanilla', bgHex: '#15803D', accentHex: '#78350F', pattern: 'pickaxe' },
+  { id: 'tntxk', name: 'TnTxk Oficial', bgHex: '#7F1D1D', accentHex: '#F59E0B', pattern: 'tnt' },
 ];
 
 export const FALLBACK_MINECRAFT_VERSIONS: MinecraftVersionInfo[] = [
+  { id: '1.21.11', type: 'release', releaseTime: '2025-12-09T12:23:30Z' },
+  { id: '1.21.10', type: 'release', releaseTime: '2025-10-07T12:00:00Z' },
+  { id: '1.21.8', type: 'release', releaseTime: '2025-07-17T12:00:00Z' },
+  { id: '1.21.7', type: 'release', releaseTime: '2025-06-30T12:00:00Z' },
+  { id: '1.21.6', type: 'release', releaseTime: '2025-06-17T12:00:00Z' },
   { id: '1.21.5', type: 'release', releaseTime: '2025-03-25T12:00:00Z' },
   { id: '1.21.4', type: 'release', releaseTime: '2024-12-03T12:00:00Z' },
   { id: '1.21.3', type: 'release', releaseTime: '2024-10-23T12:00:00Z' },
