@@ -1,14 +1,23 @@
 {
-  "version": "2.3.4",
-  "releasedAt": "20/12/2026",
-  "title": "Atualização v2.3.4 — Correção de Cache e Atualização Real no App",
-  "summary": "O aplicativo Windows e o site /download agora não ficam mais presos em versões antigas guardadas pelo Service Worker.",
+  "version": "2.3.5",
+  "releasedAt": "21/12/2026",
+  "title": "Atualização v2.3.5 — Novo TnTxk Clássico (2 Launchers)",
+  "summary": "Agora existem duas edições oficiais do TnTxk Launcher: o Novo painel moderno e o TnTxk Clássico (visual claro/leve), ambos disponíveis no site /download.",
   "highlights": [
-    "Removido o cache offline de index.html/JS no Service Worker (era o motivo de continuar abrindo o visual antigo com Skins prontas e PC | Celular).",
-    "O instalador Windows agora fecha somente a janela antiga do TnTxk e limpa o cache antigo do app preservando suas instâncias, nick e skin.",
-    "Cabeçalhos no-store aplicados em sw.js, registerSW.js, manifest e index.html para atualizar instantaneamente."
+    "Nova edição TnTxk Clássico (/classico) com tela de login Online/Offline, barra lateral de instalações, botão JOGAR fixo e fundo Minecraft desfocado.",
+    "Editor de instalação (Vanilla, Forge, Fabric, NeoForge), Configurações (Tema Escuro, cor de destaque, GPU dedicada, DNS, LAN Offline e Ordem de Skin) e busca real de Mods, Modpacks, Resource Packs, Shaders, Mapas e Data Packs.",
+    "Instalador Windows separado para o TnTxk Clássico (Instalar-TnTxk-Classico-v2.3.5.bat) — funciona lado a lado com o TnTxk Novo.",
+    "Site de download (/download) atualizado com botões separados para baixar o TnTxk Novo ou o TnTxk Clássico."
   ],
   "history": [
+    {
+      "version": "2.3.5",
+      "releasedAt": "21/12/2026",
+      "notes": [
+        "Lançamento do TnTxk Launcher Clássico (/classico) junto ao TnTxk Novo (/).",
+        "Instalador Windows e página /download atualizados com as duas edições."
+      ]
+    },
     {
       "version": "2.3.4",
       "releasedAt": "20/12/2026",

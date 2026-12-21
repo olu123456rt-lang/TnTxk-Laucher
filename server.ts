@@ -305,13 +305,14 @@ async function startServer() {
     }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     return res.json({
-      version: '2.3.4',
-      releasedAt: '20/12/2026',
-      title: 'TnTxk Launcher v2.3.4',
-      summary: 'Correção definitiva do cache do aplicativo desktop e do Service Worker.',
+      version: '2.3.5',
+      releasedAt: '21/12/2026',
+      title: 'TnTxk Launcher v2.3.5 — Edição Clássica + Nova',
+      summary: 'Agora o TnTxk tem duas edições completas: o Novo painel moderno e o TnTxk Clássico (visual leve inspirado em launcher tradicional).',
       highlights: [
-        'Instalador Windows agora limpa o cache antigo do app sem apagar suas instâncias, nick ou skin.',
-        'Service Worker não prende mais o launcher ou o site em versões antigas.',
+        'Novo TnTxk Launcher Clássico em /classico com login Online/Offline, lista de instalações, editor completo e abas de Mods/Modpacks/Shaders.',
+        'Instalador separado para Windows (TnTxk Clássico) que funciona lado a lado com o TnTxk Novo sem sobrescrever nada.',
+        'Site /download atualizado para baixar tanto o TnTxk Novo quanto o TnTxk Clássico.',
       ],
       history: [],
     });

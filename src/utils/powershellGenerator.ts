@@ -2457,18 +2457,32 @@ export function generateSelfContainedBatchLauncher(ps1Script: string): string {
   return `${header}\r\n${normalizedPs1}\r\n`;
 }
 
-export function generateWindowsDesktopInstallerBatch(appOrigin: string): string {
+export function generateWindowsDesktopInstallerBatch(
+  appOrigin: string,
+  edition: 'modern' | 'classic' = 'modern'
+): string {
+  const isClassic = edition === 'classic';
   const cleanOrigin = appOrigin.replace(/\/+$/, '');
-  const appLaunchUrl = `${cleanOrigin}/?desktop=1&v=${CURRENT_APP_VERSION}`;
+  const appLaunchUrl = isClassic
+    ? `${cleanOrigin}/classico?desktop=1&v=${CURRENT_APP_VERSION}`
+    : `${cleanOrigin}/?desktop=1&v=${CURRENT_APP_VERSION}`;
   const safeAppUrl = escapePsSingle(appLaunchUrl);
+  const profileFolderName = isClassic ? 'app-profile-classic' : 'app-profile';
+  const openPs1Name = isClassic ? 'Abrir-TnTxk-Classico.ps1' : 'Abrir-TnTxk.ps1';
+  const openVbsName = isClassic ? 'Abrir-TnTxk-Classico.vbs' : 'Abrir-TnTxk.vbs';
+  const shortcutName = isClassic ? 'TnTxk Classico.lnk' : 'TnTxk Launcher.lnk';
+  const shortcutDesc = isClassic
+    ? 'TnTxk Launcher Classico - Edicao Leve Minecraft Java (luigifgiko)'
+    : 'TnTxk Launcher - Modrinth, CurseForge e Minecraft Java (luigifgiko)';
+  const displayLabel = isClassic ? 'TnTxk Launcher Classico' : 'TnTxk Launcher';
   const executorPs1 = generateWindowsExecutorBridgeScript(cleanOrigin).replace(/\r?\n/g, '\r\n');
   const wrappedIcoB64 = TNTXK_ICON_ICO_BASE64.match(/.{1,120}/g)?.join('\r\n') || TNTXK_ICON_ICO_BASE64;
   const setupBat = [
     '@echo off',
     'chcp 65001 >nul 2>&1',
-    'title Instalador TnTxk Launcher (Windows Desktop)',
+    `title Instalador ${displayLabel} (Windows Desktop)`,
     'echo =========================================================',
-    'echo     Instalando TnTxk Launcher no seu Windows...          ',
+    `echo     Instalando ${displayLabel} no seu Windows...`,
     'echo     Criador: luigifgiko                                  ',
     'echo =========================================================',
     'echo.',
@@ -2483,19 +2497,19 @@ export function generateWindowsDesktopInstallerBatch(appOrigin: string): string 
     '  exit /b 1',
     ')',
     'echo.',
-    'echo [PRONTO] TnTxk Launcher instalado com icone TNT na sua Area de Trabalho!',
+    `echo [PRONTO] ${displayLabel} instalado com icone TNT na sua Area de Trabalho!`,
     'timeout /t 2 >nul',
     'exit /b 0',
     '###TNTXK_SETUP_PS1###',
     '$ErrorActionPreference = \'Stop\'',
     '[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12',
     '$inst = Join-Path $env:LOCALAPPDATA \'TnTxkLauncher\'',
-    '$profileDir = Join-Path $inst \'app-profile\'',
+    `$profileDir = Join-Path $inst '${profileFolderName}'`,
     'if (-not (Test-Path $inst)) { New-Item -ItemType Directory -Path $inst -Force | Out-Null }',
     'if (-not (Test-Path $profileDir)) { New-Item -ItemType Directory -Path $profileDir -Force | Out-Null }',
-    '# Fecha apenas a janela antiga do TnTxk (sem tocar no navegador normal) e limpa cache/Service Worker antigo',
+    '# Fecha apenas a janela antiga desta edicao (sem tocar no navegador normal) e limpa cache/Service Worker antigo',
     'try {',
-    '  $oldBrowsers = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { ($_.Name -match \'^(msedge|chrome)\\.exe$\') -and ($_.CommandLine -like \'*TnTxkLauncher*app-profile*\') }',
+    `  $oldBrowsers = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { ($_.Name -match '^(msedge|chrome)\\.exe$') -and ($_.CommandLine -like '*TnTxkLauncher*${profileFolderName}*') }`,
     '  foreach ($bp in $oldBrowsers) { try { Stop-Process -Id $bp.ProcessId -Force -ErrorAction SilentlyContinue } catch {} }',
     '  if ($oldBrowsers) { Start-Sleep -Milliseconds 600 }',
     '} catch {}',
@@ -2520,12 +2534,12 @@ export function generateWindowsDesktopInstallerBatch(appOrigin: string): string 
     '$execCode = $raw.Substring($execIdx + $execMarker.Length).TrimStart("`r", "`n")',
     '$execPs1 = Join-Path $inst \'TnTxk-Executor.ps1\'',
     '[IO.File]::WriteAllText($execPs1, $execCode, (New-Object System.Text.UTF8Encoding $true))',
-    '$openPs1 = Join-Path $inst \'Abrir-TnTxk.ps1\'',
+    `$openPs1 = Join-Path $inst '${openPs1Name}'`,
     '$openLines = @(',
     '  \'$ErrorActionPreference = "SilentlyContinue"\',',
     '  \'$inst = Join-Path $env:LOCALAPPDATA "TnTxkLauncher"\',',
     '  \'$execPs1 = Join-Path $inst "TnTxk-Executor.ps1"\',',
-    '  \'$profileDir = Join-Path $inst "app-profile"\',',
+    `  '$profileDir = Join-Path $inst "${profileFolderName}"',`,
     `  '$appUrl = "${safeAppUrl}&t=" + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()',`,
     '  \'$alive = $false\',',
     '  \'try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:25595/ping" -UseBasicParsing -TimeoutSec 1; if ($r.StatusCode -eq 200) { $alive = $true } } catch {}\',',
@@ -2543,34 +2557,34 @@ export function generateWindowsDesktopInstallerBatch(appOrigin: string): string 
     '  \'  if (Test-Path $cand) { $browserExe = $cand; break }\',',
     '  \'}\',',
     '  \'if ($browserExe) {\',',
-    '  \'  Start-Process $browserExe -ArgumentList @("--app=$appUrl", ("--user-data-dir=`"" + $profileDir + "`""), "--window-size=1360,840", "--disable-features=Translate", "--no-first-run") | Out-Null\',',
+    `  '  Start-Process $browserExe -ArgumentList @("--app=$appUrl", ("--user-data-dir=\`"\" + $profileDir + "\`""), "--window-size=${isClassic ? '1080,680' : '1360,840'}", "--disable-features=Translate", "--no-first-run") | Out-Null',`,
     '  \'} else {\',',
     '  \'  Start-Process $appUrl | Out-Null\',',
     '  \'}\'',
     ')',
     '[IO.File]::WriteAllText($openPs1, ($openLines -join [Environment]::NewLine), (New-Object System.Text.UTF8Encoding $true))',
-    '$vbsPath = Join-Path $inst \'Abrir-TnTxk.vbs\'',
+    `$vbsPath = Join-Path $inst '${openVbsName}'`,
     '$vbsLine = \'CreateObject("WScript.Shell").Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""\' + $openPs1 + \'""", 0, False\'',
     '[IO.File]::WriteAllText($vbsPath, $vbsLine, [Text.Encoding]::ASCII)',
     '$wsh = New-Object -ComObject WScript.Shell',
     '$deskDir = [Environment]::GetFolderPath(\'Desktop\')',
-    '$deskLnk = $wsh.CreateShortcut((Join-Path $deskDir \'TnTxk Launcher.lnk\'))',
+    `$deskLnk = $wsh.CreateShortcut((Join-Path $deskDir '${shortcutName}'))`,
     '$deskLnk.TargetPath = \'wscript.exe\'',
     '$deskLnk.Arguments = \'"\' + $vbsPath + \'"\'',
     '$deskLnk.WorkingDirectory = $inst',
     'if (Test-Path $icoPath) { $deskLnk.IconLocation = "$icoPath,0" }',
-    '$deskLnk.Description = \'TnTxk Launcher - Modrinth, CurseForge e Minecraft Java (luigifgiko)\'',
+    `$deskLnk.Description = '${shortcutDesc}'`,
     '$deskLnk.Save()',
     '$progDir = [Environment]::GetFolderPath(\'Programs\')',
-    '$menuLnk = $wsh.CreateShortcut((Join-Path $progDir \'TnTxk Launcher.lnk\'))',
+    `$menuLnk = $wsh.CreateShortcut((Join-Path $progDir '${shortcutName}'))`,
     '$menuLnk.TargetPath = \'wscript.exe\'',
     '$menuLnk.Arguments = \'"\' + $vbsPath + \'"\'',
     '$menuLnk.WorkingDirectory = $inst',
     'if (Test-Path $icoPath) { $menuLnk.IconLocation = "$icoPath,0" }',
-    '$menuLnk.Description = \'TnTxk Launcher - Modrinth, CurseForge e Minecraft Java (luigifgiko)\'',
+    `$menuLnk.Description = '${shortcutDesc}'`,
     '$menuLnk.Save()',
     'try { & ie4uinit.exe -show | Out-Null } catch {}',
-    'Write-Host \'[OK] TnTxk Launcher completo instalado com icone TNT na Area de Trabalho!\' -ForegroundColor Green',
+    `Write-Host '[OK] ${displayLabel} instalado com icone TNT na Area de Trabalho!' -ForegroundColor Green`,
     'Start-Process wscript.exe -ArgumentList (\'"\' + $vbsPath + \'"\')',
     '###TNTXK_ICO_B64###',
     wrappedIcoB64,

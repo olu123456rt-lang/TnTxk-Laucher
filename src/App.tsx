@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { AccountModal } from './components/AccountModal';
 import { AmigosView } from './components/AmigosView';
+import { ClassicLauncherView } from './components/ClassicLauncherView';
 import { ConsoleSession, ConsoleView, MobileDeviceSpecs, MobilePrepareState } from './components/ConsoleView';
 import { CreateInstanceModal } from './components/CreateInstanceModal';
 import { DeleteConfirmModal } from './components/DeleteConfirmModal';
@@ -176,14 +177,30 @@ function isDownloadSiteUrl(): boolean {
   );
 }
 
+function isClassicLauncherUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  const path = window.location.pathname.toLowerCase();
+  const params = new URLSearchParams(window.location.search);
+  return (
+    path === '/classico' ||
+    path === '/antigo' ||
+    path === '/classic' ||
+    params.get('edition') === 'classic' ||
+    params.get('classic') === '1'
+  );
+}
+
 export default function App() {
   const [isDownloadSiteMode, setIsDownloadSiteMode] = useState<boolean>(() => isDownloadSiteUrl());
+  const [isClassicMode, setIsClassicMode] = useState<boolean>(() => !isDownloadSiteUrl() && isClassicLauncherUrl());
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     const onPopState = () => {
-      setIsDownloadSiteMode(isDownloadSiteUrl());
+      const dl = isDownloadSiteUrl();
+      setIsDownloadSiteMode(dl);
+      setIsClassicMode(!dl && isClassicLauncherUrl());
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -191,8 +208,21 @@ export default function App() {
 
   const switchSiteMode = (openSite: boolean) => {
     setIsDownloadSiteMode(openSite);
+    if (openSite) setIsClassicMode(false);
     if (typeof window !== 'undefined') {
       const targetUrl = openSite ? '/download' : '/';
+      if (window.location.pathname !== targetUrl) {
+        window.history.pushState(null, '', targetUrl);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const switchClassicMode = (openClassic: boolean) => {
+    setIsDownloadSiteMode(false);
+    setIsClassicMode(openClassic);
+    if (typeof window !== 'undefined') {
+      const targetUrl = openClassic ? '/classico' : '/';
       if (window.location.pathname !== targetUrl) {
         window.history.pushState(null, '', targetUrl);
       }
@@ -205,6 +235,8 @@ export default function App() {
     const currentUrl = window.location.origin + window.location.pathname;
     document.title = isDownloadSiteMode
       ? 'Baixar TnTxk Launcher – Windows, Linux, macOS e Android'
+      : isClassicMode
+      ? 'TnTxk Launcher Clássico – Edição Leve Minecraft Java'
       : 'TnTxk Launcher – Minecraft Java para PC e Celular';
 
     let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
@@ -222,7 +254,7 @@ export default function App() {
       document.head.appendChild(ogUrl);
     }
     ogUrl.content = currentUrl;
-  }, [isDownloadSiteMode]);
+  }, [isDownloadSiteMode, isClassicMode]);
 
   // Real in-app update checker:
   // - If live /api/app/version is newer than this running bundle -> shows "Nova atualização disponível! Veja agora"
@@ -1379,6 +1411,7 @@ export default function App() {
       <>
         <DownloadWebsiteView
           onEnterLauncher={() => switchSiteMode(false)}
+          onEnterClassic={() => switchClassicMode(true)}
           pwaInstallable={pwaInstallable}
           pwaInstalled={pwaInstalled}
           isIOSDevice={isIOSDevice}
@@ -1406,6 +1439,93 @@ export default function App() {
             </div>
           </div>
         )}
+      </>
+    );
+  }
+
+  if (isClassicMode) {
+    return (
+      <>
+        <ClassicLauncherView
+          instances={instances}
+          activeInstanceId={activeInstance?.id || ''}
+          versions={versions}
+          accounts={accounts}
+          activeAccount={activeAccount}
+          onSelectInstance={(id) => setActiveInstanceId(id)}
+          onSaveInstance={(saved) => handleSaveInstance(saved)}
+          onDeleteInstance={(id) => handleConfirmDeleteInstance(id)}
+          onPlayInstance={(inst) => handlePlayInstance(inst)}
+          onSelectAccount={(id) => setActiveAccountId(id)}
+          onAddOfflineAccount={(username) => {
+            const existing = accounts.find(
+              (a) => a.type === 'offline' && a.username.toLowerCase() === username.toLowerCase()
+            );
+            if (existing) {
+              setActiveAccountId(existing.id);
+              return;
+            }
+            handleAddAccount({
+              id: `acc-${Date.now()}`,
+              username,
+              type: 'offline',
+              uuid: generateOfflineUuid(username),
+              skinPresetId: 'steve',
+              skinModel: 'classic',
+              capePresetId: 'none',
+              createdAt: Date.now(),
+            });
+          }}
+          onOpenMicrosoftLogin={() => setAccountModalState({ open: true, mode: 'microsoft' })}
+          onDeleteAccount={handleDeleteAccount}
+          onSwitchToModern={() => switchClassicMode(false)}
+          onOpenDownloadSite={() => switchSiteMode(true)}
+          onOpenConsole={() => {
+            setIsClassicMode(false);
+            setActiveTab('console');
+            if (typeof window !== 'undefined') {
+              window.history.pushState(null, '', '/');
+            }
+          }}
+        />
+
+        <AccountModal
+          isOpen={accountModalState.open}
+          initialMode={accountModalState.mode}
+          onClose={() => setAccountModalState((prev) => ({ ...prev, open: false }))}
+          accounts={accounts}
+          activeAccountId={activeAccount.id}
+          onSelectAccount={setActiveAccountId}
+          onAddAccount={handleAddAccount}
+          onDeleteAccount={handleDeleteAccount}
+        />
+
+        <JavaPromptModal
+          isOpen={!!pendingJavaPrompt}
+          instance={pendingJavaPrompt?.instance || null}
+          runtime={pendingJavaPrompt?.runtime || null}
+          onCancel={() => setPendingJavaPrompt(null)}
+          onInstallComplete={(ver, inst) => {
+            handleInstallJava(ver);
+            setPendingJavaPrompt(null);
+            launchGameNow(inst);
+          }}
+        />
+
+        <PlayConfirmModal
+          isOpen={!!confirmingPlayInstance}
+          instance={confirmingPlayInstance}
+          account={activeAccount}
+          isConnectedToPc={
+            effectivePlatform === 'mobile'
+              ? mobileExecutorConnected
+              : isWindowsHost || localExecutorConnected
+          }
+          devicePlatform={effectivePlatform}
+          mobilePerfProfile={settings.mobilePerfProfile}
+          onCancel={() => setConfirmingPlayInstance(null)}
+          onConfirm={handleConfirmPlayOnPc}
+        />
       </>
     );
   }
