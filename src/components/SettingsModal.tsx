@@ -125,7 +125,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClearCache,
   onCopyDiagnosticLogs,
   isWindowsHost,
-  appVersion = '2.3.10',
+  appVersion = '2.3.12',
   hasNewUpdate = false,
   checkingUpdate = false,
   onCheckForUpdates,
@@ -567,28 +567,72 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {activeTab === 'java' && (
               <>
-                <div className="p-4 rounded-xl bg-[var(--bg-input)] border border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-4">
+                <div className="p-4 rounded-xl bg-[var(--bg-input)] border border-[var(--border-hairline)] space-y-3">
                   <div>
-                    <div className="text-sm font-semibold text-[var(--text-primary)]">Origem do Java predefinida</div>
-                    <div className="text-xs text-[var(--text-muted)]">
-                      Usada quando uma versão ainda não tiver Java instalado no seu PC
+                    <div className="text-sm font-semibold text-[var(--text-primary)]">
+                      Motor de execução otimizado (baixa sozinho)
+                    </div>
+                    <div className="text-xs text-[var(--text-muted)] mt-0.5 leading-relaxed">
+                      O Minecraft Java precisa de um motor compatível com JVM, mas você não precisa usar o Java pesado padrão. Escolha abaixo — o TnTxk baixa e configura automaticamente com proteção anti-crash.
                     </div>
                   </div>
-                  <div className="flex items-center gap-1 p-1 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-hairline)]">
-                    {(['mojang', 'temurin', 'zulu'] as const).map((orig) => (
-                      <button
-                        key={orig}
-                        type="button"
-                        onClick={() => update('defaultJavaOrigin', orig)}
-                        className={`px-3 py-1.5 rounded-md text-xs font-semibold capitalize transition-colors ${
-                          settings.defaultJavaOrigin === orig
-                            ? 'bg-[var(--accent)] text-white'
-                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                        }`}
-                      >
-                        {orig}
-                      </button>
-                    ))}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {(
+                      [
+                        {
+                          id: 'zulu' as const,
+                          name: 'Azul Zulu JRE',
+                          badge: 'Recomendado',
+                          desc: 'Ultra-leve, estável e compatível com todos os mods (1.8 a 26.x).',
+                        },
+                        {
+                          id: 'openj9' as const,
+                          name: 'IBM Semeru (OpenJ9)',
+                          badge: 'Menos RAM',
+                          desc: 'Motor alternativo ao HotSpot: gasta até 40% menos memória RAM.',
+                        },
+                        {
+                          id: 'graalvm' as const,
+                          name: 'GraalVM Community',
+                          badge: 'Mais FPS',
+                          desc: 'Compilador avançado com menos travadinhas (Java 17, 21 e 25).',
+                        },
+                        {
+                          id: 'temurin' as const,
+                          name: 'Eclipse Temurin',
+                          badge: 'Clássico',
+                          desc: 'OpenJDK padrão e confiável com fallback automático.',
+                        },
+                      ]
+                    ).map((eng) => {
+                      const active = settings.defaultJavaOrigin === eng.id;
+                      return (
+                        <button
+                          key={eng.id}
+                          type="button"
+                          onClick={() => update('defaultJavaOrigin', eng.id)}
+                          className={`text-left p-3 rounded-xl border transition-colors ${
+                            active
+                              ? 'bg-[var(--accent-soft)] border-[var(--accent-border)]'
+                              : 'bg-[var(--bg-elevated)] border-[var(--border-hairline)] hover:border-white/20'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-[var(--text-primary)]">{eng.name}</span>
+                            <span
+                              className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                                active
+                                  ? 'bg-[var(--accent)] text-white'
+                                  : 'bg-white/5 text-[var(--text-muted)]'
+                              }`}
+                            >
+                              {eng.badge}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">{eng.desc}</p>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 

@@ -2,14 +2,52 @@ import React, { useState } from 'react';
 import { CheckCircle2, Coffee, Download, HardDrive, Trash2 } from 'lucide-react';
 import { JavaRuntime, JavaVersionNumber } from '../types/launcher';
 
+type JavaEngineId = 'zulu' | 'openj9' | 'graalvm' | 'temurin' | 'mojang';
+
 interface JavaSystemViewProps {
   runtimes: JavaRuntime[];
+  selectedEngine?: JavaEngineId;
+  onSelectEngine?: (engine: JavaEngineId) => void;
   onInstallRuntime: (version: JavaVersionNumber) => void;
   onUninstallRuntime: (version: JavaVersionNumber) => void;
 }
 
+const ENGINE_CARDS: Array<{
+  id: JavaEngineId;
+  name: string;
+  tag: string;
+  desc: string;
+}> = [
+  {
+    id: 'zulu',
+    name: 'Azul Zulu JRE',
+    tag: 'Recomendado',
+    desc: 'Mais leve que o Java padrão, baixado sozinho e 100% compatível com todos os mods.',
+  },
+  {
+    id: 'openj9',
+    name: 'IBM Semeru (OpenJ9)',
+    tag: 'Menos RAM',
+    desc: 'Motor alternativo ao HotSpot que consome até 40% menos memória RAM (flags seguras anti-crash).',
+  },
+  {
+    id: 'graalvm',
+    name: 'GraalVM Community',
+    tag: 'Mais FPS',
+    desc: 'Compilador de alto desempenho para mais fluidez nas versões 1.18 até 26.x.',
+  },
+  {
+    id: 'temurin',
+    name: 'Eclipse Temurin',
+    tag: 'Estável',
+    desc: 'OpenJDK tradicional com download automático e alta compatibilidade.',
+  },
+];
+
 export const JavaSystemView: React.FC<JavaSystemViewProps> = ({
   runtimes,
+  selectedEngine = 'zulu',
+  onSelectEngine,
   onInstallRuntime,
   onUninstallRuntime,
 }) => {
@@ -34,11 +72,43 @@ export const JavaSystemView: React.FC<JavaSystemViewProps> = ({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">Gerenciador de Java</h1>
+        <h1 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">Motor de Execução & Java</h1>
         <p className="text-sm text-[var(--text-muted)]">
-          O TnTxk verifica automaticamente a versão do Java exigida antes de abrir o Minecraft e baixa sozinho se faltar
+          Escolha um motor mais leve e estável (Azul Zulu, IBM Semeru OpenJ9 ou GraalVM) — o TnTxk baixa e configura tudo sozinho ao abrir o jogo, com proteção anti-crash e limite seguro de RAM.
         </p>
       </div>
+
+      {onSelectEngine && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {ENGINE_CARDS.map((eng) => {
+            const active = selectedEngine === eng.id;
+            return (
+              <button
+                key={eng.id}
+                type="button"
+                onClick={() => onSelectEngine(eng.id)}
+                className={`text-left p-4 rounded-2xl border transition-colors ${
+                  active
+                    ? 'bg-[var(--accent-soft)] border-[var(--accent-border)]'
+                    : 'bg-[var(--bg-input)] border-[var(--border-hairline)] hover:border-white/20'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-[var(--text-primary)]">{eng.name}</span>
+                  <span
+                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-lg ${
+                      active ? 'bg-[var(--accent)] text-white' : 'bg-[var(--bg-elevated)] text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {active ? 'Ativo' : eng.tag}
+                  </span>
+                </div>
+                <p className="text-xs text-[var(--text-muted)] mt-1.5 leading-relaxed">{eng.desc}</p>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <div className="bg-[var(--bg-input)] border border-[var(--border-hairline)] rounded-2xl divide-y divide-[var(--border-hairline)]">
         {runtimes.map((rt) => {

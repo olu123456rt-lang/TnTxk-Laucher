@@ -182,7 +182,7 @@ export interface LauncherSettings {
   hardwareAccel: boolean;
   dedicatedGpu: boolean;
   disableQuickPlay: boolean;
-  defaultJavaOrigin: 'mojang' | 'temurin' | 'zulu';
+  defaultJavaOrigin: 'zulu' | 'openj9' | 'graalvm' | 'temurin' | 'mojang';
   defaultJvmArgs: string[];
   defaultEnvVars: string;
   preLaunchCmd: string;
@@ -228,7 +228,7 @@ export const DEFAULT_LAUNCHER_SETTINGS: LauncherSettings = {
   hardwareAccel: true,
   dedicatedGpu: true,
   disableQuickPlay: false,
-  defaultJavaOrigin: 'temurin',
+  defaultJavaOrigin: 'zulu',
   defaultJvmArgs: ['-XX:+UseG1GC', '-XX:+ParallelRefProcEnabled'],
   defaultEnvVars: 'KEY=value',
   preLaunchCmd: '',

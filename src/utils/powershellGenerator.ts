@@ -21,6 +21,7 @@ export function generateWindowsPowerShellScript(
     lightweightMode?: boolean;
     serverAddress?: string;
     disableSkinInjector?: boolean;
+    javaEngine?: 'zulu' | 'openj9' | 'graalvm' | 'temurin' | 'mojang';
   }
 ): string {
   const requiredJava = getRequiredJavaVersion(instance.mcVersion);
@@ -30,6 +31,7 @@ export function generateWindowsPowerShellScript(
   const lightweight = options?.lightweightMode !== false ? '$true' : '$false';
   const directServer = (options?.serverAddress || '').trim();
   const disableSkinHook = options?.disableSkinInjector === true ? '$true' : '$false';
+  const javaEngine = options?.javaEngine || 'zulu';
 
   const catalogMods = instance.mods
     .filter((m) => m.enabled && m.source === 'catalog')
@@ -105,6 +107,7 @@ $McVersion        = '${escapePsSingle(instance.mcVersion)}'
 $LoaderType       = '${escapePsSingle(instance.loader)}'
 $LoaderVersion    = '${escapePsSingle(instance.loaderVersion)}'
 $RequiredJava     = ${requiredJava}
+$JavaEngine       = '${escapePsSingle(javaEngine)}'
 $AutoDownloadJava = ${autoJava}
 $ReuseSkOrMcDir   = ${reuseMc}
 $LightweightMode  = ${lightweight}
@@ -206,8 +209,14 @@ if ($VerData.javaVersion -and $VerData.javaVersion.majorVersion) {
     $RequiredJava = [int]$VerData.javaVersion.majorVersion
 }
 
-# 2. Verificar Java ja instalado (TnTxk / SKlauncher / Sistema) antes de baixar
-$JavaBase = Join-Path $RuntimeDir "java-$RequiredJava"
+# 2. Verificar motor JVM escolhido (Azul Zulu / IBM Semeru OpenJ9 / GraalVM / Temurin) e baixar automaticamente
+$EngineFolderPrefix = switch ($JavaEngine) {
+    'openj9'  { 'openj9' }
+    'graalvm' { 'graalvm' }
+    'zulu'    { 'zulu' }
+    default   { 'java' }
+}
+$JavaBase = Join-Path $RuntimeDir "$EngineFolderPrefix-$RequiredJava"
 function Get-JavaMajor([string]$javaExe) {
     try {
         $binDir = Split-Path $javaExe -Parent
@@ -238,14 +247,35 @@ function Get-JavaMajor([string]$javaExe) {
     return 0
 }
 
+function Test-JavaIsOpenJ9([string]$javaExe) {
+    if (-not $javaExe -or -not (Test-Path $javaExe)) { return $false }
+    try {
+        $binDir = Split-Path $javaExe -Parent
+        $homeDir = Split-Path $binDir -Parent
+        if ((Test-Path (Join-Path $binDir 'j9vm\\jvm.dll')) -or (Test-Path (Join-Path $binDir 'default\\jvm.dll')) -or (Test-Path (Join-Path $homeDir 'jre\\bin\\j9vm\\jvm.dll')) -or (Test-Path (Join-Path $homeDir 'jre\\bin\\default\\jvm.dll'))) {
+            return $true
+        }
+        $relFile = Join-Path $homeDir 'release'
+        if (Test-Path $relFile) {
+            $relTxt = Get-Content $relFile -Raw -ErrorAction SilentlyContinue
+            if ($relTxt -match 'OpenJ9|Semeru|J9') { return $true }
+        }
+        $psi = New-Object System.Diagnostics.ProcessStartInfo($javaExe, '-version')
+        $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardError = $true; $psi.RedirectStandardOutput = $true
+        $p = [System.Diagnostics.Process]::Start($psi)
+        $verOut = $p.StandardError.ReadToEnd() + ' ' + $p.StandardOutput.ReadToEnd()
+        $p.WaitForExit(4000) | Out-Null
+        return ($verOut -match 'OpenJ9|Semeru')
+    } catch { return $false }
+}
+
 function Test-JavaHealthy([string]$javaExe) {
     if (-not $javaExe -or -not (Test-Path $javaExe)) { return $false }
     try {
         $binDir = Split-Path $javaExe -Parent
         $homeDir = Split-Path $binDir -Parent
-        $hasJvmCfg = (Test-Path (Join-Path $homeDir 'lib\\jvm.cfg')) -or (Test-Path (Join-Path $homeDir 'jre\\lib\\amd64\\jvm.cfg')) -or (Test-Path (Join-Path $homeDir 'lib\\amd64\\jvm.cfg')) -or (Test-Path (Join-Path $homeDir 'lib\\i386\\jvm.cfg'))
-        $hasJvmDll = (Test-Path (Join-Path $binDir 'server\\jvm.dll')) -or (Test-Path (Join-Path $binDir 'client\\jvm.dll')) -or (Test-Path (Join-Path $homeDir 'jre\\bin\\server\\jvm.dll'))
-        if (-not $hasJvmCfg -or -not $hasJvmDll) { return $false }
+        $hasJvmDll = (Test-Path (Join-Path $binDir 'server\\jvm.dll')) -or (Test-Path (Join-Path $binDir 'client\\jvm.dll')) -or (Test-Path (Join-Path $binDir 'default\\jvm.dll')) -or (Test-Path (Join-Path $binDir 'j9vm\\jvm.dll')) -or (Test-Path (Join-Path $homeDir 'jre\\bin\\server\\jvm.dll')) -or (Test-Path (Join-Path $homeDir 'jre\\bin\\default\\jvm.dll')) -or (Test-Path (Join-Path $homeDir 'jre\\bin\\j9vm\\jvm.dll'))
+        if (-not $hasJvmDll) { return $false }
         $psi = New-Object System.Diagnostics.ProcessStartInfo
         $psi.FileName = $javaExe
         $psi.Arguments = '-version'
@@ -256,7 +286,7 @@ function Test-JavaHealthy([string]$javaExe) {
         $p = [System.Diagnostics.Process]::Start($psi)
         $err = $p.StandardError.ReadToEnd()
         $out = $p.StandardOutput.ReadToEnd()
-        if (-not $p.WaitForExit(5000)) {
+        if (-not $p.WaitForExit(6000)) {
             try { $p.Kill() } catch {}
             return $false
         }
@@ -309,31 +339,69 @@ function Find-ExistingSystemJava([int]$targetMajor) {
     return $null
 }
 
+function Resolve-EngineDownloadUrls([string]$engine, [int]$major) {
+    $urls = @()
+    $ua = @{ 'User-Agent' = 'TnTxkLauncher/2.3.11' }
+    if ($engine -eq 'openj9') {
+        try {
+            $repo = "semeru$major-binaries"
+            $rels = Invoke-RestMethod -Uri "https://api.github.com/repos/ibmruntimes/$repo/releases?per_page=5" -Headers $ua -TimeoutSec 12
+            foreach ($r in @($rels)) {
+                $asset = @($r.assets) | Where-Object { $_.name -match 'jre_x64_windows.*\\.zip$' } | Select-Object -First 1
+                if ($asset -and $asset.browser_download_url) { $urls += $asset.browser_download_url; break }
+            }
+        } catch {}
+    } elseif ($engine -eq 'graalvm') {
+        try {
+            $rels = Invoke-RestMethod -Uri 'https://api.github.com/repos/graalvm/graalvm-ce-builds/releases?per_page=30' -Headers $ua -TimeoutSec 12
+            foreach ($r in @($rels)) {
+                $asset = @($r.assets) | Where-Object { $_.name -match "graalvm-community-jdk-$major[i\\._-].*windows-x64_bin\\.zip$" } | Select-Object -First 1
+                if ($asset -and $asset.browser_download_url) { $urls += $asset.browser_download_url; break }
+            }
+        } catch {}
+    }
+    if ($engine -eq 'zulu' -or $engine -eq 'openj9' -or $engine -eq 'graalvm') {
+        try {
+            $zList = Invoke-RestMethod -Uri "https://api.azul.com/metadata/v1/zulu/packages/?java_version=$major&os=windows&arch=x86&hw_bitness=64&java_package_type=jre&archive_type=zip&release_status=ga&latest=true" -Headers $ua -TimeoutSec 12
+            $zHit = @($zList) | Where-Object { ($_.name -match 'win_x64\\.zip$') -and ($_.name -notmatch '-fx-') } | Select-Object -First 1
+            if (-not $zHit) { $zHit = @($zList) | Where-Object { $_.name -match 'win_x64\\.zip$' } | Select-Object -First 1 }
+            if ($zHit -and $zHit.download_url) { $urls += $zHit.download_url }
+        } catch {}
+    }
+    $urls += "https://api.adoptium.net/v3/binary/latest/$major/ga/windows/x64/jre/hotspot/normal/eclipse"
+    $urls += "https://api.adoptium.net/v3/binary/latest/$major/ga/windows/x64/jdk/hotspot/normal/eclipse"
+    $urls += "https://api.adoptium.net/v3/binary/latest/$major/ea/windows/x64/jdk/hotspot/normal/eclipse"
+    return $urls
+}
+
 $JavaPair = Find-JavaPair $JavaBase $RequiredJava
 if (-not $JavaPair -and (Test-Path $JavaBase)) {
-    Write-Host "[Java] Instalacao local do Java $RequiredJava estava corrompida ou incompleta (ex: falta lib\\jvm.cfg). Reparando automaticamente..." -ForegroundColor Yellow
+    Write-Host "[Motor] Instalacao local de $EngineFolderPrefix-$RequiredJava estava incompleta. Reparando automaticamente..." -ForegroundColor Yellow
     try { Remove-Item -LiteralPath $JavaBase -Recurse -Force -ErrorAction SilentlyContinue } catch {}
 }
-if (-not $JavaPair -and $ReuseSkOrMcDir) {
+if (-not $JavaPair -and $ReuseSkOrMcDir -and ($JavaEngine -eq 'temurin' -or $JavaEngine -eq 'mojang')) {
     $JavaPair = Find-ExistingSystemJava $RequiredJava
 }
 if (-not $JavaPair) {
     if (-not $AutoDownloadJava) {
-        $ans = Read-Host "E preciso do Java $RequiredJava para funcionar esta versao ($McVersion). Baixar agora? (S/N)"
+        $ans = Read-Host "E preciso baixar o motor $JavaEngine ($RequiredJava) para rodar $McVersion. Baixar agora? (S/N)"
         if ($ans -notin @('S', 's', 'Y', 'y', '')) { exit 1 }
     }
-    Write-Host "[Java] Baixando Eclipse Temurin Java $RequiredJava (Windows x64)..." -ForegroundColor Yellow
-    $JavaZip = Join-Path $env:TEMP "tntxk-java-$RequiredJava.zip"
+    $EngineLabel = switch ($JavaEngine) {
+        'openj9'  { "IBM Semeru OpenJ9 JRE $RequiredJava (baixo uso de RAM)" }
+        'graalvm' { "GraalVM Community $RequiredJava (alto FPS)" }
+        'zulu'    { "Azul Zulu JRE $RequiredJava (leve e estavel)" }
+        default   { "Eclipse Temurin $RequiredJava" }
+    }
+    Write-Host "[Motor] Baixando automaticamente: $EngineLabel (Windows x64)..." -ForegroundColor Yellow
+    $JavaZip = Join-Path $env:TEMP "tntxk-$EngineFolderPrefix-$RequiredJava.zip"
     if (Test-Path $JavaZip) { Remove-Item -LiteralPath $JavaZip -Force -ErrorAction SilentlyContinue }
-    $AdoptiumUrls = @(
-        "https://api.adoptium.net/v3/binary/latest/$RequiredJava/ga/windows/x64/jre/hotspot/normal/eclipse",
-        "https://api.adoptium.net/v3/binary/latest/$RequiredJava/ga/windows/x64/jdk/hotspot/normal/eclipse",
-        "https://api.adoptium.net/v3/binary/latest/$RequiredJava/ea/windows/x64/jdk/hotspot/normal/eclipse"
-    )
+    $CandidateUrls = Resolve-EngineDownloadUrls $JavaEngine $RequiredJava
     $JavaDownloaded = $false
-    foreach ($u in $AdoptiumUrls) {
+    foreach ($u in $CandidateUrls) {
         try {
-            Invoke-WebRequest -Uri $u -OutFile $JavaZip -UseBasicParsing -Headers @{ 'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) TnTxkLauncher/2.3.2' }
+            Write-Host "[Motor] Conectando em: $u" -ForegroundColor DarkGray
+            Invoke-WebRequest -Uri $u -OutFile $JavaZip -UseBasicParsing -Headers @{ 'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) TnTxkLauncher/2.3.11' }
             if ((Test-Path $JavaZip) -and ((Get-Item $JavaZip).Length -gt 10485760)) {
                 $JavaDownloaded = $true
                 break
@@ -341,7 +409,7 @@ if (-not $JavaPair) {
         } catch {}
     }
     if (-not $JavaDownloaded) {
-        throw "Nao foi possivel baixar o Java $RequiredJava automaticamente. Verifique sua conexao."
+        throw "Nao foi possivel baixar o motor $EngineLabel automaticamente. Verifique sua conexao."
     }
     if (Test-Path $JavaBase) { Remove-Item -LiteralPath $JavaBase -Recurse -Force -ErrorAction SilentlyContinue }
     New-Item -ItemType Directory -Path $JavaBase -Force | Out-Null
@@ -354,12 +422,13 @@ if (-not $JavaPair) {
     Remove-Item -LiteralPath $JavaZip -Force -ErrorAction SilentlyContinue
     $JavaPair = Find-JavaPair $JavaBase $RequiredJava
     if (-not $JavaPair) {
-        throw "O Java $RequiredJava foi baixado mas a instalacao ficou incompleta (lib\\jvm.cfg ausente). Verifique antivirus/espaco em disco e tente novamente."
+        throw "O motor $EngineLabel foi baixado mas a instalacao ficou incompleta. Verifique antivirus/espaco em disco e tente novamente."
     }
-    Write-Host "[Java] Java $RequiredJava pronto e verificado em $($JavaPair.Javaw)" -ForegroundColor Green
+    Write-Host "[Motor] $EngineLabel pronto em $($JavaPair.Javaw)" -ForegroundColor Green
 } else {
-    Write-Host "[Java] Usando Java $($RequiredJava): $($JavaPair.Javaw)" -ForegroundColor Green
+    Write-Host "[Motor] Usando $($EngineFolderPrefix.ToUpper()) $($RequiredJava): $($JavaPair.Javaw)" -ForegroundColor Green
 }
+$IsOpenJ9 = Test-JavaIsOpenJ9 $JavaPair.Java
 
 $SkMcJar = Join-Path $SkMcDir "versions\\$McVersion\\$McVersion.jar"
 if (-not (Test-Path $McJarPath)) {
@@ -1271,6 +1340,56 @@ if ($UseLocalSkinServer) {
             $SkinRs = [PowerShell]::Create()
             [void]$SkinRs.AddScript({
                 param($Port, $UuidCleanParam, $UserParam, $RootJson, $ProfileJson, $SimpleJson, $McProfileJson, $AuthJson, $PrivJson, $SkinBytes, $CapeBytes)
+                [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+                function Invoke-MojangGet([string]$Url) {
+                    try {
+                        $req = [System.Net.HttpWebRequest]::Create($Url)
+                        $req.Method = 'GET'
+                        $req.Timeout = 3500
+                        $req.ReadWriteTimeout = 3500
+                        $req.UserAgent = 'TnTxkLauncher/2.3.12'
+                        $resp = $req.GetResponse()
+                        try {
+                            $code = [int]$resp.StatusCode
+                            if ($code -eq 204) { return @{ Code = 204; Body = '' } }
+                            $sr = New-Object System.IO.StreamReader($resp.GetResponseStream(), [Text.Encoding]::UTF8)
+                            $txt = $sr.ReadToEnd()
+                            $sr.Close()
+                            return @{ Code = $code; Body = $txt }
+                        } finally { $resp.Close() }
+                    } catch [System.Net.WebException] {
+                        if ($_.Exception.Response) {
+                            try {
+                                $cCode = [int]$_.Exception.Response.StatusCode
+                                $_.Exception.Response.Close()
+                                return @{ Code = $cCode; Body = '' }
+                            } catch {}
+                        }
+                        return @{ Code = 204; Body = '' }
+                    } catch { return @{ Code = 204; Body = '' } }
+                }
+                function Invoke-MojangPost([string]$Url, [string]$JsonBody) {
+                    try {
+                        $req = [System.Net.HttpWebRequest]::Create($Url)
+                        $req.Method = 'POST'
+                        $req.ContentType = 'application/json'
+                        $req.Timeout = 3500
+                        $req.ReadWriteTimeout = 3500
+                        $req.UserAgent = 'TnTxkLauncher/2.3.12'
+                        $rawB = [Text.Encoding]::UTF8.GetBytes($JsonBody)
+                        $req.ContentLength = $rawB.Length
+                        $os = $req.GetRequestStream()
+                        $os.Write($rawB, 0, $rawB.Length)
+                        $os.Close()
+                        $resp = $req.GetResponse()
+                        try {
+                            $sr = New-Object System.IO.StreamReader($resp.GetResponseStream(), [Text.Encoding]::UTF8)
+                            $txt = $sr.ReadToEnd()
+                            $sr.Close()
+                            return $txt
+                        } finally { $resp.Close() }
+                    } catch { return '[]' }
+                }
                 $L = New-Object System.Net.HttpListener
                 $L.Prefixes.Add("http://127.0.0.1:$Port/")
                 $L.Start()
@@ -1279,6 +1398,7 @@ if ($UseLocalSkinServer) {
                     try { $c = $L.GetContext() } catch { break }
                     try {
                         $p = $c.Request.Url.AbsolutePath.ToLowerInvariant()
+                        $qs = $c.Request.Url.Query
                         $res = $c.Response
                         if ($p -eq '/__stop') {
                             $res.StatusCode = 200
@@ -1338,28 +1458,98 @@ if ($UseLocalSkinServer) {
                                 $res.ContentLength64 = $b.Length
                                 $res.OutputStream.Write($b, 0, $b.Length)
                             } else {
-                                $res.StatusCode = 204
+                                $mResp = Invoke-MojangGet ("https://sessionserver.mojang.com/session/minecraft/profile/$reqUuid" + $qs)
+                                if ($mResp.Code -eq 200 -and $mResp.Body) {
+                                    $b = [Text.Encoding]::UTF8.GetBytes($mResp.Body)
+                                    $res.ContentType = 'application/json; charset=utf-8'
+                                    $res.ContentLength64 = $b.Length
+                                    $res.OutputStream.Write($b, 0, $b.Length)
+                                } else {
+                                    $res.StatusCode = 204
+                                }
                             }
                         } elseif ($p -like '*/users/profiles/minecraft/*') {
-                            $reqName = $p.Split('/')[-1]
+                            $reqName = $c.Request.Url.AbsolutePath.Split('/')[-1]
                             if ($reqName -ieq $UserParam) {
                                 $b = [Text.Encoding]::UTF8.GetBytes($SimpleJson)
                                 $res.ContentType = 'application/json; charset=utf-8'
                                 $res.ContentLength64 = $b.Length
                                 $res.OutputStream.Write($b, 0, $b.Length)
                             } else {
-                                $res.StatusCode = 204
+                                $mResp = Invoke-MojangGet ("https://api.mojang.com/users/profiles/minecraft/" + [Uri]::EscapeDataString($reqName))
+                                if ($mResp.Code -eq 200 -and $mResp.Body) {
+                                    $b = [Text.Encoding]::UTF8.GetBytes($mResp.Body)
+                                    $res.ContentType = 'application/json; charset=utf-8'
+                                    $res.ContentLength64 = $b.Length
+                                    $res.OutputStream.Write($b, 0, $b.Length)
+                                } else {
+                                    $res.StatusCode = 204
+                                }
                             }
                         } elseif ($p -like '*profiles/minecraft*') {
-                            $b = [Text.Encoding]::UTF8.GetBytes("[$SimpleJson]")
+                            $bodyTxt = ''
+                            try {
+                                $srIn = New-Object System.IO.StreamReader($c.Request.InputStream, [Text.Encoding]::UTF8)
+                                $bodyTxt = $srIn.ReadToEnd()
+                                $srIn.Close()
+                            } catch {}
+                            $reqNames = @()
+                            try {
+                                if ($bodyTxt) { $reqNames = @(($bodyTxt | ConvertFrom-Json)) }
+                            } catch {}
+                            $mergedList = New-Object System.Collections.Generic.List[string]
+                            $otherNames = New-Object System.Collections.Generic.List[string]
+                            $includedHost = $false
+                            foreach ($rn in $reqNames) {
+                                $rns = [string]$rn
+                                if (-not $rns) { continue }
+                                if ($rns -ieq $UserParam) {
+                                    if (-not $includedHost) {
+                                        $mergedList.Add($SimpleJson)
+                                        $includedHost = $true
+                                    }
+                                } else {
+                                    $otherNames.Add($rns)
+                                }
+                            }
+                            if ($otherNames.Count -gt 0) {
+                                try {
+                                    $othersJson = ConvertTo-Json -InputObject @($otherNames.ToArray()) -Compress
+                                    $mArrTxt = Invoke-MojangPost 'https://api.mojang.com/profiles/minecraft' $othersJson
+                                    if ($mArrTxt -and $mArrTxt.Trim().StartsWith('[')) {
+                                        $mItems = @(($mArrTxt | ConvertFrom-Json))
+                                        foreach ($mi in $mItems) {
+                                            if ($mi -and $mi.id -and $mi.name) {
+                                                $mergedList.Add(($mi | ConvertTo-Json -Compress))
+                                            }
+                                        }
+                                    }
+                                } catch {}
+                            }
+                            $outArr = '[' + ($mergedList -join ',') + ']'
+                            $b = [Text.Encoding]::UTF8.GetBytes($outArr)
                             $res.ContentType = 'application/json; charset=utf-8'
                             $res.ContentLength64 = $b.Length
                             $res.OutputStream.Write($b, 0, $b.Length)
                         } elseif ($p -like '/sessionserver/session/minecraft/hasjoined*') {
-                            $b = [Text.Encoding]::UTF8.GetBytes($ProfileJson)
-                            $res.ContentType = 'application/json; charset=utf-8'
-                            $res.ContentLength64 = $b.Length
-                            $res.OutputStream.Write($b, 0, $b.Length)
+                            $reqJoinUser = [string]$c.Request.QueryString['username']
+                            if ($reqJoinUser -and ($reqJoinUser -ieq $UserParam)) {
+                                $b = [Text.Encoding]::UTF8.GetBytes($ProfileJson)
+                                $res.ContentType = 'application/json; charset=utf-8'
+                                $res.ContentLength64 = $b.Length
+                                $res.OutputStream.Write($b, 0, $b.Length)
+                            } else {
+                                # Never return host UUID for friends joining LAN; proxy real Mojang verification cleanly
+                                $mResp = Invoke-MojangGet ("https://sessionserver.mojang.com/session/minecraft/hasJoined" + $qs)
+                                if ($mResp.Code -eq 200 -and $mResp.Body) {
+                                    $b = [Text.Encoding]::UTF8.GetBytes($mResp.Body)
+                                    $res.ContentType = 'application/json; charset=utf-8'
+                                    $res.ContentLength64 = $b.Length
+                                    $res.OutputStream.Write($b, 0, $b.Length)
+                                } else {
+                                    $res.StatusCode = 204
+                                }
+                            }
                         } else {
                             $res.StatusCode = 204
                         }
@@ -1403,11 +1593,58 @@ try {
     }
 } catch {}
 
+# Limite seguro de RAM para evitar travamento ou crash por falta de memoria no Windows
+try {
+    $osMem = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue
+    if ($osMem -and $osMem.TotalVisibleMemorySize -gt 0) {
+        $totalPcMb = [math]::Floor($osMem.TotalVisibleMemorySize / 1024)
+        $safeMaxMb = [math]::Max(1024, $totalPcMb - 1536)
+        if ($RamMb -gt $safeMaxMb) {
+            Write-Host "[RAM] Ajustando limite de $($RamMb)MB para $($safeMaxMb)MB para evitar crash no Windows." -ForegroundColor Yellow
+            $RamMb = $safeMaxMb
+        }
+    }
+} catch {}
+
 $FinalJvmArgs = New-Object System.Collections.Generic.List[string]
 $FinalJvmArgs.Add("-Xmx$($RamMb)M")
 $HasPreferIpv4 = ($JvmExtraArgs -like '*preferIPv4Stack*')
-foreach ($extra in ($JvmExtraArgs -split ' ')) {
-    if ($extra) { $FinalJvmArgs.Add($extra) }
+$HasCustomGc = $false
+if ($IsOpenJ9) {
+    Write-Host "[Motor] Aplicando flags leves e anti-crash para IBM Semeru OpenJ9..." -ForegroundColor Cyan
+    $FinalJvmArgs.Add("-Xgcpolicy:gencon")
+    $FinalJvmArgs.Add("-Xshareclasses:none")
+    $FinalJvmArgs.Add("-Xtune:virtualized")
+    foreach ($extra in ($JvmExtraArgs -split ' ')) {
+        if (-not $extra) { continue }
+        # Remove flags exclusivas de HotSpot que causam erro/aviso no OpenJ9
+        if ($extra -match '^-XX:(\\+UseG1GC|\\+UseZGC|\\+UseShenandoahGC|\\+ParallelRefProcEnabled|\\+UnlockExperimentalVMOptions|\\+DisableExplicitGC|\\+PerfDisableSharedMem|G1|MaxGCPauseMillis=)') { continue }
+        $FinalJvmArgs.Add($extra)
+    }
+} else {
+    foreach ($extra in ($JvmExtraArgs -split ' ')) {
+        if (-not $extra) { continue }
+        if ($extra -match '^-XX:\\+Use.*GC$') { $HasCustomGc = $true }
+        $FinalJvmArgs.Add($extra)
+    }
+    if (-not $HasCustomGc) {
+        $FinalJvmArgs.Add("-XX:+UseG1GC")
+    }
+    $AntiCrashHotSpot = @(
+        '-XX:+UnlockExperimentalVMOptions',
+        '-XX:G1NewSizePercent=20',
+        '-XX:G1ReservePercent=20',
+        '-XX:MaxGCPauseMillis=50',
+        '-XX:G1HeapRegionSize=32M',
+        '-XX:+DisableExplicitGC',
+        '-XX:+PerfDisableSharedMem'
+    )
+    foreach ($flag in $AntiCrashHotSpot) {
+        $flagKey = ($flag -split '=')[0]
+        if (-not ($FinalJvmArgs | Where-Object { $_ -like "$flagKey*" })) {
+            $FinalJvmArgs.Add($flag)
+        }
+    }
 }
 if (-not $HasPreferIpv4) {
     $FinalJvmArgs.Add("-Djava.net.preferIPv4Stack=true")

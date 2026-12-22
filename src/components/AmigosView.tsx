@@ -8,6 +8,7 @@ import {
   Plus,
   Server,
   ShieldAlert,
+  Sparkles,
   Trash2,
   UserCheck,
   Users,
@@ -71,6 +72,8 @@ export const AmigosView: React.FC<AmigosViewProps> = ({
   const [hasCompatibleOnlineMod, setHasCompatibleOnlineMod] = useState(true);
   const [copiedFirewallCmd, setCopiedFirewallCmd] = useState(false);
   const [copiedPublishCmd, setCopiedPublishCmd] = useState(false);
+  const [installingSkinMod, setInstallingSkinMod] = useState(false);
+  const [skinModStatus, setSkinModStatus] = useState<string | null>(null);
 
   const installedMods = activeInstance?.mods || [];
   const hasLanTunnelMod = installedMods.some(
@@ -80,6 +83,14 @@ export const AmigosView: React.FC<AmigosViewProps> = ({
         m.slug === 'world-host' ||
         m.fileName.toLowerCase().includes('e4mc') ||
         m.fileName.toLowerCase().includes('world-host'))
+  );
+  const hasSkinRestorerMod = installedMods.some(
+    (m) =>
+      m.enabled &&
+      (m.slug === 'skinrestorer' ||
+        m.slug === 'skinsrestorer' ||
+        m.fileName.toLowerCase().includes('skinrestorer') ||
+        m.fileName.toLowerCase().includes('skinsrestorer'))
   );
 
   const isDefaultNick =
@@ -249,6 +260,92 @@ export const AmigosView: React.FC<AmigosViewProps> = ({
       setNetModStatus('Não foi possível consultar o loader agora. Tente novamente.');
     } finally {
       setInstallingNetMod(false);
+    }
+  };
+
+  const handleInstallSkinRestorer = async () => {
+    if (!activeInstance) return;
+    setInstallingSkinMod(true);
+    setSkinModStatus(null);
+    try {
+      const targetLoader =
+        activeInstance.loader === 'vanilla' ? 'fabric' : activeInstance.loader;
+      let targetLoaderVer = activeInstance.loaderVersion;
+      if (activeInstance.loader === 'vanilla') {
+        const res = await fetch(
+          `/api/loaders?loader=fabric&version=${encodeURIComponent(activeInstance.mcVersion)}`
+        );
+        const data = await res.json();
+        targetLoaderVer = data.versions?.[0]?.version || 'latest';
+      }
+
+      const searchRes = await fetch(
+        `/api/mods/search?type=mod&q=skinrestorer&loader=${encodeURIComponent(
+          targetLoader
+        )}&version=${encodeURIComponent(activeInstance.mcVersion)}`
+      ).then((r) => r.json());
+      const hits: Array<{ slug?: string }> = Array.isArray(searchRes?.hits)
+        ? searchRes.hits
+        : [];
+      const found = hits.some((h) => h.slug === 'skinrestorer');
+      if (!found) {
+        setSkinModStatus(
+          `Não foi encontrada versão do Skin Restorer para ${activeInstance.mcVersion} (${targetLoader}).`
+        );
+        return;
+      }
+
+      const nextMods: InstalledMod[] = [...installedMods];
+      if (
+        targetLoader === 'fabric' &&
+        !nextMods.some(
+          (m) => m.slug === 'fabric-api' || m.fileName.toLowerCase().includes('fabric-api')
+        )
+      ) {
+        nextMods.push({
+          id: `mod-fabric-api-${Date.now()}`,
+          name: 'Fabric API',
+          fileName: `fabric-api-${activeInstance.mcVersion}.jar`,
+          version: activeInstance.mcVersion,
+          author: 'modmuss50',
+          enabled: true,
+          source: 'catalog',
+          sizeKb: 2100,
+          description: 'Biblioteca necessária para mods no Fabric.',
+          kind: 'mod',
+          slug: 'fabric-api',
+        });
+      }
+
+      if (!hasSkinRestorerMod) {
+        nextMods.push({
+          id: `mod-skinrestorer-${Date.now()}`,
+          name: 'Skin Restorer (Skins em LAN & Online)',
+          fileName: `skinrestorer-${activeInstance.mcVersion}.jar`,
+          version: activeInstance.mcVersion,
+          author: 'Lionarius',
+          enabled: true,
+          source: 'catalog',
+          sizeKb: 620,
+          description: 'Sincroniza skins para jogadores Originais e SKlauncher na sua LAN/e4mc.',
+          kind: 'mod',
+          slug: 'skinrestorer',
+        });
+      }
+
+      onUpdateInstance({
+        ...activeInstance,
+        loader: targetLoader,
+        loaderVersion: targetLoaderVer,
+        mods: nextMods,
+      });
+      setSkinModStatus(
+        'Skin Restorer instalado! Ao abrir sua LAN, use /skin set mojang <nick> ou /skin set web classic <link.png> para todos verem sua skin.'
+      );
+    } catch {
+      setSkinModStatus('Falha ao consultar o Modrinth agora. Tente novamente.');
+    } finally {
+      setInstallingSkinMod(false);
     }
   };
 
@@ -492,6 +589,40 @@ export const AmigosView: React.FC<AmigosViewProps> = ({
                 )}
               </div>
             )}
+
+            {/* Skin Restorer 1-Click & SKlauncher / Original compatibility note */}
+            <div className="pt-3 border-t border-[var(--border-hairline)] space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs text-[var(--text-secondary)] flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span>
+                    <strong className="text-[var(--text-primary)]">Skins visíveis na LAN</strong>{' '}
+                    (para SKlauncher e Minecraft Original)
+                  </span>
+                </div>
+                {hasSkinRestorerMod ? (
+                  <span className="text-[11px] font-semibold text-emerald-400">
+                    Skin Restorer ativo
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={installingSkinMod}
+                    onClick={handleInstallSkinRestorer}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[var(--bg-input)] hover:border-[var(--accent-border)] disabled:opacity-60 text-[var(--text-primary)] text-[11px] font-semibold rounded-lg border border-[var(--border-hairline)] transition-colors whitespace-nowrap"
+                  >
+                    <Sparkles className="w-3 h-3 text-amber-400" />
+                    {installingSkinMod ? 'Instalando...' : 'Instalar Skin Restorer'}
+                  </button>
+                )}
+              </div>
+              <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
+                O erro de conexão na LAN com skin ativa foi corrigido na <strong className="text-[var(--text-primary)]">v2.3.12</strong>. A skin local (<span className="font-mono">127.0.0.1</span>) e capas offline aparecem só na sua tela porque ficam no seu PC. Para amigos no <strong className="text-[var(--text-primary)]">SKlauncher</strong> e <strong className="text-[var(--text-primary)]">Minecraft Original</strong> verem skins na sua LAN sem instalar nada, ative o <strong className="text-[var(--text-primary)]">Skin Restorer</strong> e use <span className="font-mono text-[var(--text-primary)]">/skin set mojang &lt;nick&gt;</span> ou <span className="font-mono text-[var(--text-primary)]">/skin set web classic &lt;url.png&gt;</span>.
+              </p>
+              {skinModStatus && (
+                <p className="text-[11px] text-emerald-400 leading-relaxed">{skinModStatus}</p>
+              )}
+            </div>
           </div>
         )}
       </div>

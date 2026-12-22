@@ -1,14 +1,30 @@
 {
-  "version": "2.3.10",
+  "version": "2.3.12",
   "releasedAt": "22/12/2026",
-  "title": "Atualização v2.3.10 — Exclusão da Pasta da Instância",
-  "summary": "Apagar uma instância no TnTxk Novo agora remove também a pasta completa dela em %APPDATA%\\.tntxk\\instances no Windows.",
+  "title": "Atualização v2.3.12 — Correção de LAN com Skin & Skin Restorer",
+  "summary": "Corrige o erro quando amigos entram na sua LAN com a skin local ativa e adiciona o instalador em 1 clique do Skin Restorer para sincronizar skins com SKlauncher e Minecraft Original.",
   "highlights": [
-    "Ao apagar uma instância (no botão Apagar ou em Configurações), a pasta correspondente dentro de .tntxk\\instances é excluída automaticamente.",
-    "Proteção de segurança: nunca apaga arquivos fora de .tntxk\\instances (como sua pasta .minecraft).",
-    "Conector Windows atualizado para v5 com substituição automática pelo instalador."
+    "Correção definitiva do erro de sessão/UUID quando amigos entram na sua LAN com skin ativa.",
+    "Proxy automático da Mojang API para manter a skin real de amigos com Minecraft Original.",
+    "Novo botão de 1 clique para instalar o Skin Restorer na instância (SKlauncher e Original)."
   ],
   "history": [
+    {
+      "version": "2.3.12",
+      "releasedAt": "22/12/2026",
+      "notes": [
+        "Corrigido bug onde o servidor local de skin devolvia o UUID do host em /hasJoined e /profiles/minecraft para amigos na LAN.",
+        "Proxy automático para api.mojang.com e sessionserver.mojang.com + botão Skin Restorer em Amigos."
+      ]
+    },
+    {
+      "version": "2.3.11",
+      "releasedAt": "22/12/2026",
+      "notes": [
+        "Download automático de Azul Zulu JRE (padrão), IBM Semeru OpenJ9 (baixo uso de RAM) e GraalVM Community (alto FPS).",
+        "Flags anti-crash automáticas por motor e ajuste seguro de RAM para evitar travamentos no Windows."
+      ]
+    },
     {
       "version": "2.3.10",
       "releasedAt": "22/12/2026",

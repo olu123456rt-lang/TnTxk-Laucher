@@ -1162,12 +1162,20 @@ export default function App() {
 
     pendingLaunchInstanceRef.current = null;
     consoleRemoteOffsetRef.current = 0;
+    const engineNames: Record<string, string> = {
+      zulu: 'Azul Zulu JRE',
+      openj9: 'IBM Semeru OpenJ9',
+      graalvm: 'GraalVM Community',
+      temurin: 'Eclipse Temurin',
+      mojang: 'Mojang Padrão',
+    };
     const ps1Script = generateWindowsPowerShellScript(inst, activeAccount, {
       autoDownloadJava: true,
       reuseMinecraftDir: true,
       lightweightMode: lightweight,
       serverAddress: mpOpts?.serverAddress,
       disableSkinInjector: mpOpts?.disableSkinInjector ?? disableSkinForMultiplayer,
+      javaEngine: settings.defaultJavaOrigin,
     });
     const endpoint = isWindowsHost ? '/api/windows/execute-ps' : 'http://127.0.0.1:25595/launch';
 
@@ -1183,7 +1191,7 @@ export default function App() {
       lightweightMode: lightweight,
       logs: [
         `[TnTxk] Iniciando "${inst.name}" (${inst.mcVersion} · ${loaderLabel}) dentro do app...`,
-        `[Auth] Conta: ${activeAccount.username} (${activeAccount.type === 'microsoft' ? 'Microsoft' : 'Offline'}) · Java ${javaVer} · Modo Econômico: ${lightweight ? 'Ativo' : 'Completo'}`,
+        `[Auth] Conta: ${activeAccount.username} (${activeAccount.type === 'microsoft' ? 'Microsoft' : 'Offline'}) · Motor: ${engineNames[settings.defaultJavaOrigin] || 'Azul Zulu JRE'} (${javaVer}) · Modo Econômico: ${lightweight ? 'Ativo' : 'Completo'}`,
         ...(mpOpts?.serverAddress
           ? [`[Multiplayer] Conexão direta configurada para: ${mpOpts.serverAddress}`]
           : []),
@@ -2763,6 +2771,10 @@ export default function App() {
           {activeTab === 'java' && (
             <JavaSystemView
               runtimes={javaRuntimes}
+              selectedEngine={settings.defaultJavaOrigin}
+              onSelectEngine={(engine) =>
+                setSettings((prev) => ({ ...prev, defaultJavaOrigin: engine }))
+              }
               onInstallRuntime={handleInstallJava}
               onUninstallRuntime={handleUninstallJava}
             />

@@ -306,14 +306,14 @@ async function startServer() {
     }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     return res.json({
-      version: '2.3.10',
+      version: '2.3.12',
       releasedAt: '22/12/2026',
-      title: 'TnTxk Launcher v2.3.10 — Exclusão da Pasta da Instância',
-      summary: 'Apagar uma instância no TnTxk Novo agora remove também a pasta completa dela em %APPDATA%\\.tntxk\\instances no Windows.',
+      title: 'TnTxk Launcher v2.3.12 — Correção de LAN com Skin & Skin Restorer',
+      summary: 'Corrige o erro ao abrir LAN com skin ativa e adiciona instalador em 1 clique do Skin Restorer para amigos no SKlauncher e Minecraft Original.',
       highlights: [
-        'Exclusão automática e segura da pasta da instância no Windows ao apagar pelo botão Apagar ou em Configurações.',
-        'Proteção total: apaga somente pastas dentro de .tntxk\\instances (nunca mexe em .minecraft).',
-        'Conector Windows atualizado para v5 com reinício automático pelo instalador.',
+        'Servidor local de skin agora nunca envia o UUID do host para amigos entrando na LAN.',
+        'Proxy automático da Mojang API para autenticar e exibir skins de jogadores Originais.',
+        'Botão 1-clique Skin Restorer na aba Amigos.',
       ],
       history: [],
     });
