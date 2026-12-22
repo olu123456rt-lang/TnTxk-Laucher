@@ -60,6 +60,22 @@ export function normalizeModBaseKey(fileName: string): string {
   return normalizeModFileKey(fileName).replace(/\.(jar|zip|mrpack)$/i, '');
 }
 
+function safeStr(val: unknown): string {
+  if (typeof val === 'string') return val.trim();
+  if (typeof val === 'number' || typeof val === 'boolean') return String(val);
+  if (Array.isArray(val)) return val.map((v) => safeStr(v)).filter(Boolean).join(', ');
+  return '';
+}
+
+function safeIconUrl(val: unknown): string | undefined {
+  if (typeof val !== 'string') return undefined;
+  const trimmed = val.trim();
+  if (!trimmed) return undefined;
+  // Skip giant base64 data URLs so localStorage never overflows into a QuotaExceededError crash
+  if (trimmed.startsWith('data:') && trimmed.length > 65000) return undefined;
+  return trimmed;
+}
+
 function getBridgeBase(flags: HostBridgeFlags): { base: string; mode: 'express' | 'executor' } | null {
   if (flags.isWindowsHost) return { base: '/api', mode: 'express' };
   if (flags.localExecutorConnected) return { base: 'http://127.0.0.1:25595', mode: 'executor' };
@@ -101,7 +117,15 @@ export function mergeScannedContentIntoInstance(
   const seenDiskKeys = new Set<string>();
 
   for (const item of scannedItems) {
-    const normFile = normalizeModFileKey(item.fileName);
+    const rawFileName = safeStr(item?.fileName);
+    if (!rawFileName) continue;
+    const itemName = safeStr(item?.name);
+    const itemVersion = safeStr(item?.version);
+    const itemAuthor = safeStr(item?.author);
+    const itemDesc = safeStr(item?.description);
+    const itemModId = safeStr(item?.modId);
+    const itemIcon = safeIconUrl(item?.iconUrl);
+    const normFile = normalizeModFileKey(rawFileName);
     const kind = item.kind || 'mod';
     const dedupeKey = `${kind}::${normFile}`;
     if (seenDiskKeys.has(dedupeKey)) continue;
@@ -112,32 +136,34 @@ export function mergeScannedContentIntoInstance(
     if (exactIdx !== undefined) {
       matchedIndices.add(exactIdx);
       const prev = existingMods[exactIdx];
-      const nextFileName = item.fileName;
-      const nextEnabled = item.enabled;
-      const nextSizeKb = item.sizeKb || prev.sizeKb;
+      const prevDesc = safeStr(prev.description);
+      const prevAuthor = safeStr(prev.author);
+      const nextFileName = rawFileName;
+      const nextEnabled = Boolean(item.enabled);
+      const nextSizeKb = Number(item.sizeKb) || prev.sizeKb;
       const nextKind = prev.kind || kind;
       const nextName =
-        prev.source === 'local' && item.name && prev.name === normalizeModBaseKey(prev.fileName)
-          ? item.name
-          : prev.name;
+        prev.source === 'local' && itemName && prev.name === normalizeModBaseKey(prev.fileName)
+          ? itemName
+          : safeStr(prev.name) || rawFileName;
       const nextVersion =
-        prev.source === 'local' && item.version && (!prev.version || prev.version === instance.mcVersion)
-          ? item.version
-          : prev.version;
+        prev.source === 'local' && itemVersion && (!prev.version || prev.version === instance.mcVersion)
+          ? itemVersion
+          : safeStr(prev.version) || instance.mcVersion;
       const nextAuthor =
         prev.source === 'local' &&
-        item.author &&
-        (!prev.author || prev.author === 'Arquivo local' || prev.author === 'Pasta local')
-          ? item.author
-          : prev.author;
+        itemAuthor &&
+        (!prevAuthor || prevAuthor === 'Arquivo local' || prevAuthor === 'Pasta local')
+          ? itemAuthor
+          : prevAuthor || 'Pasta local';
       const nextDesc =
         prev.source === 'local' &&
-        item.description &&
-        (!prev.description || prev.description.startsWith('Detectado na pasta') || prev.description.startsWith('Mod detectado'))
-          ? item.description
-          : prev.description;
-      const nextIconUrl = prev.iconUrl || item.iconUrl || undefined;
-      const nextSlug = prev.slug || item.modId || undefined;
+        itemDesc &&
+        (!prevDesc || prevDesc.startsWith('Detectado na pasta') || prevDesc.startsWith('Mod detectado'))
+          ? itemDesc
+          : prevDesc;
+      const nextIconUrl = safeIconUrl(prev.iconUrl) || itemIcon || undefined;
+      const nextSlug = prev.slug || itemModId || undefined;
 
       if (
         prev.fileName !== nextFileName ||
@@ -170,7 +196,7 @@ export function mergeScannedContentIntoInstance(
     }
 
     const safeId = normFile.replace(/[^a-z0-9._-]+/g, '-');
-    const cleanFallbackName = item.fileName.replace(/\.disabled$/i, '').replace(/\.(jar|zip|mrpack)$/i, '');
+    const cleanFallbackName = rawFileName.replace(/\.disabled$/i, '').replace(/\.(jar|zip|mrpack)$/i, '');
     const kindLabel =
       kind === 'shader'
         ? 'Shader'
@@ -182,19 +208,19 @@ export function mergeScannedContentIntoInstance(
 
     newAdditions.push({
       id: `disk-${kind}-${safeId}`,
-      name: (item.name || '').trim() || cleanFallbackName,
-      fileName: item.fileName,
-      version: (item.version || '').trim() || instance.mcVersion,
-      author: (item.author || '').trim() || 'Pasta local',
-      enabled: item.enabled,
+      name: itemName || cleanFallbackName,
+      fileName: rawFileName,
+      version: itemVersion || instance.mcVersion,
+      author: itemAuthor || 'Pasta local',
+      enabled: Boolean(item.enabled),
       source: 'local',
-      sizeKb: Math.max(1, item.sizeKb || 1),
+      sizeKb: Math.max(1, Number(item.sizeKb) || 1),
       description:
-        (item.description || '').trim() ||
-        `${kindLabel} detectado automaticamente na pasta (${item.fileName}).`,
+        itemDesc ||
+        `${kindLabel} detectado automaticamente na pasta (${rawFileName}).`,
       kind,
-      slug: item.modId || undefined,
-      iconUrl: item.iconUrl || undefined,
+      slug: itemModId || undefined,
+      iconUrl: itemIcon,
     });
     addedCount += 1;
   }

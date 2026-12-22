@@ -705,15 +705,16 @@ export default function App() {
                   const hit = normMap.get(normalizeModFileKey(mod.fileName));
                   if (!hit?.iconUrl) return mod;
                   changed = true;
+                  const descStr = typeof mod.description === 'string' ? mod.description : '';
                   const isGenericDesc =
-                    !mod.description ||
-                    mod.description.includes('detectado automaticamente na pasta') ||
-                    mod.description.startsWith('Adicionado manualmente');
+                    !descStr ||
+                    descStr.includes('detectado automaticamente na pasta') ||
+                    descStr.startsWith('Adicionado manualmente');
                   return {
                     ...mod,
                     iconUrl: hit.iconUrl,
                     slug: mod.slug || hit.slug || undefined,
-                    description: isGenericDesc && hit.description ? hit.description : mod.description,
+                    description: isGenericDesc && hit.description ? hit.description : descStr,
                   };
                 });
                 return changed ? { ...item, mods: nextMods } : item;
@@ -768,34 +769,75 @@ export default function App() {
   );
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.accounts, JSON.stringify(accounts));
+    try {
+      localStorage.setItem(STORAGE_KEYS.accounts, JSON.stringify(accounts));
+    } catch {
+      // ignore quota error
+    }
   }, [accounts]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.activeAccountId, JSON.stringify(activeAccountId));
+    try {
+      localStorage.setItem(STORAGE_KEYS.activeAccountId, JSON.stringify(activeAccountId));
+    } catch {
+      // ignore quota error
+    }
   }, [activeAccountId]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.instances, JSON.stringify(instances));
+    try {
+      localStorage.setItem(STORAGE_KEYS.instances, JSON.stringify(instances));
+    } catch {
+      // Fallback: strip large base64 data: iconUrl strings from persisted copy so QuotaExceededError never causes a black screen
+      try {
+        const slim = instances.map((inst) => ({
+          ...inst,
+          mods: inst.mods.map((m) =>
+            typeof m.iconUrl === 'string' && m.iconUrl.startsWith('data:')
+              ? { ...m, iconUrl: undefined }
+              : m
+          ),
+        }));
+        localStorage.setItem(STORAGE_KEYS.instances, JSON.stringify(slim));
+      } catch {
+        // ignore if storage is completely full
+      }
+    }
   }, [instances]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.activeInstanceId, JSON.stringify(activeInstanceId));
+    try {
+      localStorage.setItem(STORAGE_KEYS.activeInstanceId, JSON.stringify(activeInstanceId));
+    } catch {
+      // ignore quota error
+    }
   }, [activeInstanceId]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.javaRuntimes, JSON.stringify(javaRuntimes));
+    try {
+      localStorage.setItem(STORAGE_KEYS.javaRuntimes, JSON.stringify(javaRuntimes));
+    } catch {
+      // ignore quota error
+    }
   }, [javaRuntimes]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.friendServers, JSON.stringify(friendServers));
+    try {
+      localStorage.setItem(STORAGE_KEYS.friendServers, JSON.stringify(friendServers));
+    } catch {
+      // ignore quota error
+    }
   }, [friendServers]);
 
   useEffect(() => {
-    localStorage.setItem(
-      STORAGE_KEYS.disableSkinForMultiplayer,
-      JSON.stringify(disableSkinForMultiplayer)
-    );
+    try {
+      localStorage.setItem(
+        STORAGE_KEYS.disableSkinForMultiplayer,
+        JSON.stringify(disableSkinForMultiplayer)
+      );
+    } catch {
+      // ignore quota error
+    }
   }, [disableSkinForMultiplayer]);
 
   useEffect(() => {

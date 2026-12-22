@@ -1,14 +1,22 @@
 {
-  "version": "2.3.13",
+  "version": "2.3.14",
   "releasedAt": "22/12/2026",
-  "title": "Atualização v2.3.13 — Reparo Automático do .jar (1.21.11 / Fabric)",
-  "summary": "Corrige o erro 'zip END header not found' validando tamanho, SHA1 e integridade ZIP do Minecraft .jar e reparando automaticamente arquivos corrompidos ou baixados pela metade.",
+  "title": "Atualização v2.3.14 — Correção da Tela Preta ao Detectar Mods",
+  "summary": "Corrige o travamento de tela preta ao colocar mods manualmente na pasta da instância, protegendo o limite de armazenamento local, normalizando metadados de .jar e adicionando tela de recuperação segura.",
   "highlights": [
-    "Verificação automática de tamanho, SHA1 e integridade ZIP do client .jar antes de abrir o jogo.",
-    "Se o 1.21.11.jar (ou qualquer versão) estiver corrompido, ele é apagado e baixado novamente sozinho.",
-    "Download seguro via arquivo temporário (.tmp) com até 3 tentativas automáticas."
+    "Corrige tela preta causada por excesso de ícones em base64 no armazenamento local ao escanear muitos mods.",
+    "Validação segura de nome, autor, versão e descrição em mods .jar colocados manualmente.",
+    "Nova proteção ErrorBoundary contra tela preta com botão de recuperação sem perder suas instâncias."
   ],
   "history": [
+    {
+      "version": "2.3.14",
+      "releasedAt": "22/12/2026",
+      "notes": [
+        "Corrige tela preta ao verificar mods externos (proteção contra QuotaExceededError e ícones grandes em base64).",
+        "Normalização segura de campos vindos de fabric.mod.json/mods.toml + ErrorBoundary de recuperação."
+      ]
+    },
     {
       "version": "2.3.13",
       "releasedAt": "22/12/2026",

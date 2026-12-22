@@ -3445,7 +3445,7 @@ while ($Listener.IsListening) {
                                 $iEntry = $zip.Entries | Where-Object { $_.Name -ieq $iNameOnly -and $_.Length -gt 64 } | Select-Object -First 1
                             }
                         }
-                        if ($iEntry -and $iEntry.Length -gt 0 -and $iEntry.Length -le 204800) {
+                        if ($iEntry -and $iEntry.Length -gt 0 -and $iEntry.Length -le 65536) {
                             $ms = New-Object System.IO.MemoryStream
                             $iStream = $iEntry.Open()
                             $iStream.CopyTo($ms)

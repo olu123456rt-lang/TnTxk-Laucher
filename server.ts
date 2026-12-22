@@ -306,14 +306,14 @@ async function startServer() {
     }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     return res.json({
-      version: '2.3.13',
+      version: '2.3.14',
       releasedAt: '22/12/2026',
-      title: 'TnTxk Launcher v2.3.13 — Reparo Automático do .jar',
-      summary: 'Corrige o erro zip END header not found validando SHA1, tamanho e estrutura ZIP do .jar do Minecraft com re-download automático.',
+      title: 'TnTxk Launcher v2.3.14 — Correção da Tela Preta ao Detectar Mods',
+      summary: 'Corrige tela preta ao colocar mods manualmente na pasta protegendo contra overflow de localStorage, campos inválidos em .jar e adicionando ErrorBoundary.',
       highlights: [
-        'Validação SHA1 + tamanho + ZIP do client .jar antes de abrir o jogo.',
-        'Reparo automático se o 1.21.11.jar estiver incompleto ou corrompido.',
-        'Download seguro via arquivo temporário (.tmp) com até 3 tentativas.',
+        'Proteção automática contra QuotaExceededError causado por ícones grandes em base64.',
+        'Validação segura de metadados de mods externos.',
+        'Tela de recuperação segura preservando suas instâncias.',
       ],
       history: [],
     });

@@ -227,15 +227,16 @@ export const InstanceDetailView: React.FC<InstanceDetailViewProps> = ({
         const hit = normMap.get(normalizeModFileKey(mod.fileName));
         if (!hit?.iconUrl) return mod;
         changed = true;
+        const descStr = typeof mod.description === 'string' ? mod.description : '';
         const isGenericDesc =
-          !mod.description ||
-          mod.description.includes('detectado automaticamente na pasta') ||
-          mod.description.startsWith('Adicionado manualmente');
+          !descStr ||
+          descStr.includes('detectado automaticamente na pasta') ||
+          descStr.startsWith('Adicionado manualmente');
         return {
           ...mod,
           iconUrl: hit.iconUrl,
           slug: mod.slug || hit.slug || undefined,
-          description: isGenericDesc && hit.description ? hit.description : mod.description,
+          description: isGenericDesc && hit.description ? hit.description : descStr,
         };
       });
       if (changed) {
