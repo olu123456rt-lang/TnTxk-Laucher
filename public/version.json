@@ -1,14 +1,22 @@
 {
-  "version": "2.3.12",
+  "version": "2.3.13",
   "releasedAt": "22/12/2026",
-  "title": "Atualização v2.3.12 — Correção de LAN com Skin & Skin Restorer",
-  "summary": "Corrige o erro quando amigos entram na sua LAN com a skin local ativa e adiciona o instalador em 1 clique do Skin Restorer para sincronizar skins com SKlauncher e Minecraft Original.",
+  "title": "Atualização v2.3.13 — Reparo Automático do .jar (1.21.11 / Fabric)",
+  "summary": "Corrige o erro 'zip END header not found' validando tamanho, SHA1 e integridade ZIP do Minecraft .jar e reparando automaticamente arquivos corrompidos ou baixados pela metade.",
   "highlights": [
-    "Correção definitiva do erro de sessão/UUID quando amigos entram na sua LAN com skin ativa.",
-    "Proxy automático da Mojang API para manter a skin real de amigos com Minecraft Original.",
-    "Novo botão de 1 clique para instalar o Skin Restorer na instância (SKlauncher e Original)."
+    "Verificação automática de tamanho, SHA1 e integridade ZIP do client .jar antes de abrir o jogo.",
+    "Se o 1.21.11.jar (ou qualquer versão) estiver corrompido, ele é apagado e baixado novamente sozinho.",
+    "Download seguro via arquivo temporário (.tmp) com até 3 tentativas automáticas."
   ],
   "history": [
+    {
+      "version": "2.3.13",
+      "releasedAt": "22/12/2026",
+      "notes": [
+        "Corrige o erro 'java.util.zip.ZipException: zip END header not found' no 1.21.11.jar (e demais versões).",
+        "Download atômico (.tmp) com validação de SHA1, tamanho e ZIP antes de substituir o .jar oficial."
+      ]
+    },
     {
       "version": "2.3.12",
       "releasedAt": "22/12/2026",

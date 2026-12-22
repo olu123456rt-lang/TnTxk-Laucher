@@ -306,14 +306,14 @@ async function startServer() {
     }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     return res.json({
-      version: '2.3.12',
+      version: '2.3.13',
       releasedAt: '22/12/2026',
-      title: 'TnTxk Launcher v2.3.12 — Correção de LAN com Skin & Skin Restorer',
-      summary: 'Corrige o erro ao abrir LAN com skin ativa e adiciona instalador em 1 clique do Skin Restorer para amigos no SKlauncher e Minecraft Original.',
+      title: 'TnTxk Launcher v2.3.13 — Reparo Automático do .jar',
+      summary: 'Corrige o erro zip END header not found validando SHA1, tamanho e estrutura ZIP do .jar do Minecraft com re-download automático.',
       highlights: [
-        'Servidor local de skin agora nunca envia o UUID do host para amigos entrando na LAN.',
-        'Proxy automático da Mojang API para autenticar e exibir skins de jogadores Originais.',
-        'Botão 1-clique Skin Restorer na aba Amigos.',
+        'Validação SHA1 + tamanho + ZIP do client .jar antes de abrir o jogo.',
+        'Reparo automático se o 1.21.11.jar estiver incompleto ou corrompido.',
+        'Download seguro via arquivo temporário (.tmp) com até 3 tentativas.',
       ],
       history: [],
     });

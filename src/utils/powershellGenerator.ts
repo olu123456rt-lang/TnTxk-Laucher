@@ -430,14 +430,71 @@ if (-not $JavaPair) {
 }
 $IsOpenJ9 = Test-JavaIsOpenJ9 $JavaPair.Java
 
+function Test-ClientJarValid([string]$JarPath, [long]$ExpectedSize, [string]$ExpectedSha1) {
+    if (-not (Test-Path -LiteralPath $JarPath)) { return $false }
+    try {
+        $info = Get-Item -LiteralPath $JarPath -ErrorAction Stop
+        if ($info.Length -lt 100000) { return $false }
+        if ($ExpectedSize -gt 0 -and $info.Length -ne $ExpectedSize) { return $false }
+        if ($ExpectedSha1) {
+            $sha1 = [System.Security.Cryptography.SHA1]::Create()
+            $fs = [System.IO.File]::OpenRead($JarPath)
+            try {
+                $hex = (-join ($sha1.ComputeHash($fs) | ForEach-Object { $_.ToString('x2') }))
+            } finally {
+                $fs.Close()
+                $sha1.Dispose()
+            }
+            if ($hex.ToLowerInvariant() -ne $ExpectedSha1.ToLowerInvariant()) { return $false }
+        }
+        $zTest = [System.IO.Compression.ZipFile]::OpenRead($JarPath)
+        try {
+            if ($zTest.Entries.Count -lt 10) { return $false }
+        } finally {
+            $zTest.Dispose()
+        }
+        return $true
+    } catch {
+        return $false
+    }
+}
+
+$ExpectedClientSize = if ($VerData.downloads.client.size) { [long]$VerData.downloads.client.size } else { 0 }
+$ExpectedClientSha1 = if ($VerData.downloads.client.sha1) { [string]$VerData.downloads.client.sha1 } else { '' }
 $SkMcJar = Join-Path $SkMcDir "versions\\$McVersion\\$McVersion.jar"
-if (-not (Test-Path $McJarPath)) {
-    if ($ReuseSkOrMcDir -and (Test-Path $SkMcJar)) {
-        Write-Host "[Minecraft] Reaproveitando client $McVersion.jar do .minecraft..." -ForegroundColor Green
-        Copy-Item -Path $SkMcJar -Destination $McJarPath -Force
+if (-not (Test-ClientJarValid $McJarPath $ExpectedClientSize $ExpectedClientSha1)) {
+    if (Test-Path -LiteralPath $McJarPath) {
+        Write-Host "[Minecraft] Client $McVersion.jar corrompido ou incompleto detectado — reparando automaticamente..." -ForegroundColor Yellow
+        Remove-Item -LiteralPath $McJarPath -Force -ErrorAction SilentlyContinue
+    }
+    if ($ReuseSkOrMcDir -and (Test-ClientJarValid $SkMcJar $ExpectedClientSize $ExpectedClientSha1)) {
+        Write-Host "[Minecraft] Reaproveitando client $McVersion.jar valido do .minecraft..." -ForegroundColor Green
+        Copy-Item -LiteralPath $SkMcJar -Destination $McJarPath -Force
     } else {
-        Write-Host "[Minecraft] Baixando client $McVersion.jar..." -ForegroundColor Cyan
-        Invoke-WebRequest -Uri $VerData.downloads.client.url -OutFile $McJarPath -UseBasicParsing
+        $McJarTmp = "$McJarPath.tmp"
+        $DownloadedOk = $false
+        for ($jarTry = 1; $jarTry -le 3; $jarTry++) {
+            try {
+                Remove-Item -LiteralPath $McJarTmp -Force -ErrorAction SilentlyContinue
+                Write-Host "[Minecraft] Baixando client $McVersion.jar (tentativa $jarTry/3)..." -ForegroundColor Cyan
+                Invoke-WebRequest -Uri $VerData.downloads.client.url -OutFile $McJarTmp -UseBasicParsing -TimeoutSec 120
+                if (Test-ClientJarValid $McJarTmp $ExpectedClientSize $ExpectedClientSha1) {
+                    Move-Item -LiteralPath $McJarTmp -Destination $McJarPath -Force
+                    $DownloadedOk = $true
+                    Write-Host "[Minecraft] Client $McVersion.jar verificado (SHA1/ZIP OK)!" -ForegroundColor Green
+                    break
+                } else {
+                    Write-Host "[Minecraft] Download veio incompleto na tentativa $jarTry/3. Tentando novamente..." -ForegroundColor Yellow
+                    Remove-Item -LiteralPath $McJarTmp -Force -ErrorAction SilentlyContinue
+                }
+            } catch {
+                Write-Host "[Minecraft] Falha no download (tentativa $jarTry/3): $($_.Exception.Message)" -ForegroundColor Yellow
+                Remove-Item -LiteralPath $McJarTmp -Force -ErrorAction SilentlyContinue
+            }
+        }
+        if (-not $DownloadedOk) {
+            throw "Nao foi possivel baixar um $McVersion.jar integro apos 3 tentativas. Verifique sua internet/antivirus e tente novamente."
+        }
     }
 }
 
@@ -2318,15 +2375,68 @@ $Manifest = Invoke-RestMethod -Uri 'https://launchermeta.mojang.com/mc/game/vers
 $Entry = $Manifest.versions | Where-Object { $_.id -eq '__MC_VER__' } | Select-Object -First 1
 if (-not $Entry) { throw "Versao __MC_VER__ nao encontrada no manifesto da Mojang." }
 $VerData = Invoke-RestMethod -Uri $Entry.url
+function Test-ClientJarValid([string]$JarPath, [long]$ExpectedSize, [string]$ExpectedSha1) {
+    if (-not (Test-Path -LiteralPath $JarPath)) { return $false }
+    try {
+        $info = Get-Item -LiteralPath $JarPath -ErrorAction Stop
+        if ($info.Length -lt 100000) { return $false }
+        if ($ExpectedSize -gt 0 -and $info.Length -ne $ExpectedSize) { return $false }
+        if ($ExpectedSha1) {
+            $sha1 = [System.Security.Cryptography.SHA1]::Create()
+            $fs = [System.IO.File]::OpenRead($JarPath)
+            try {
+                $hex = (-join ($sha1.ComputeHash($fs) | ForEach-Object { $_.ToString('x2') }))
+            } finally {
+                $fs.Close()
+                $sha1.Dispose()
+            }
+            if ($hex.ToLowerInvariant() -ne $ExpectedSha1.ToLowerInvariant()) { return $false }
+        }
+        $zTest = [System.IO.Compression.ZipFile]::OpenRead($JarPath)
+        try {
+            if ($zTest.Entries.Count -lt 10) { return $false }
+        } finally {
+            $zTest.Dispose()
+        }
+        return $true
+    } catch {
+        return $false
+    }
+}
+$ExpectedClientSize = if ($VerData.downloads.client.size) { [long]$VerData.downloads.client.size } else { 0 }
+$ExpectedClientSha1 = if ($VerData.downloads.client.sha1) { [string]$VerData.downloads.client.sha1 } else { '' }
 $McJar = '__VER_DIR__\\__MC_VER__.jar'
 $SkJar = '__SK_JAR__'
-if (-not (Test-Path $McJar)) {
-    if ($SkJar -and (Test-Path $SkJar)) {
-        Write-Host "[Minecraft] Reaproveitando client __MC_VER__.jar do .minecraft..." -ForegroundColor Green
-        Copy-Item -Path $SkJar -Destination $McJar -Force
+if (-not (Test-ClientJarValid $McJar $ExpectedClientSize $ExpectedClientSha1)) {
+    if (Test-Path -LiteralPath $McJar) {
+        Write-Host "[Minecraft] Client __MC_VER__.jar corrompido ou incompleto — reparando..." -ForegroundColor Yellow
+        Remove-Item -LiteralPath $McJar -Force -ErrorAction SilentlyContinue
+    }
+    if ($SkJar -and (Test-ClientJarValid $SkJar $ExpectedClientSize $ExpectedClientSha1)) {
+        Write-Host "[Minecraft] Reaproveitando client __MC_VER__.jar valido do .minecraft..." -ForegroundColor Green
+        Copy-Item -LiteralPath $SkJar -Destination $McJar -Force
     } else {
-        Write-Host "[Minecraft] Baixando client __MC_VER__.jar..." -ForegroundColor Cyan
-        Invoke-WebRequest -Uri $VerData.downloads.client.url -OutFile $McJar -UseBasicParsing
+        $McJarTmp = "$McJar.tmp"
+        $DownloadedOk = $false
+        for ($jarTry = 1; $jarTry -le 3; $jarTry++) {
+            try {
+                Remove-Item -LiteralPath $McJarTmp -Force -ErrorAction SilentlyContinue
+                Write-Host "[Minecraft] Baixando client __MC_VER__.jar (tentativa $jarTry/3)..." -ForegroundColor Cyan
+                Invoke-WebRequest -Uri $VerData.downloads.client.url -OutFile $McJarTmp -UseBasicParsing -TimeoutSec 120
+                if (Test-ClientJarValid $McJarTmp $ExpectedClientSize $ExpectedClientSha1) {
+                    Move-Item -LiteralPath $McJarTmp -Destination $McJar -Force
+                    $DownloadedOk = $true
+                    Write-Host "[Minecraft] Client __MC_VER__.jar verificado!" -ForegroundColor Green
+                    break
+                }
+                Remove-Item -LiteralPath $McJarTmp -Force -ErrorAction SilentlyContinue
+            } catch {
+                Remove-Item -LiteralPath $McJarTmp -Force -ErrorAction SilentlyContinue
+            }
+        }
+        if (-not $DownloadedOk) {
+            throw "Nao foi possivel baixar um __MC_VER__.jar integro apos 3 tentativas."
+        }
     }
 }
 $CpMap = [ordered]@{}

@@ -13,7 +13,7 @@ export interface AppVersionInfo {
   history?: AppVersionHistoryEntry[];
 }
 
-export const CURRENT_APP_VERSION = '2.3.12';
+export const CURRENT_APP_VERSION = '2.3.13';
 export const INSTALLED_VERSION_STORAGE_KEY = 'tntxk_installed_version';
 export const JUST_UPDATED_STORAGE_KEY = 'tntxk_just_updated_to';
 
