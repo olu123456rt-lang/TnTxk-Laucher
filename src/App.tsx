@@ -47,6 +47,7 @@ import { TnTxkLogo } from './components/TnTxkLogo';
 import { UpdateBanner, UpdatedSuccessToast, UpdateModal } from './components/UpdateModal';
 import {
   deleteInstanceContentOnHost,
+  deleteInstanceFolderOnHost,
   importMcModsToInstanceOnHost,
   lookupMissingModIcons,
   mergeScannedContentIntoInstance,
@@ -965,6 +966,10 @@ export default function App() {
   };
 
   const handleConfirmDeleteInstance = (id: string) => {
+    const target = instances.find((i) => i.id === id);
+    if (target && (isWindowsHost || localExecutorConnected)) {
+      void deleteInstanceFolderOnHost(target, { isWindowsHost, localExecutorConnected });
+    }
     setInstances((prev) => {
       const next = prev.filter((i) => i.id !== id);
       if (activeInstanceId === id && next.length > 0) {
@@ -976,6 +981,12 @@ export default function App() {
   };
 
   const handleDeleteMultipleInstances = (ids: string[]) => {
+    if (isWindowsHost || localExecutorConnected) {
+      const targets = instances.filter((i) => ids.includes(i.id));
+      targets.forEach((t) => {
+        void deleteInstanceFolderOnHost(t, { isWindowsHost, localExecutorConnected });
+      });
+    }
     setInstances((prev) => {
       const next = prev.filter((i) => !ids.includes(i.id));
       if (ids.includes(activeInstanceId) && next.length > 0) {
@@ -2633,7 +2644,7 @@ export default function App() {
               )}
               isWindowsHost={isWindowsHost}
               localExecutorConnected={localExecutorConnected}
-              executorOutdatedHint={localExecutorConnected && !isWindowsHost && executorVersion < 4}
+              executorOutdatedHint={localExecutorConnected && !isWindowsHost && executorVersion < 5}
               onScanLocalContent={handleScanLocalContent}
               onToggleDiskContent={handleToggleDiskContent}
               onDeleteDiskContent={handleDeleteDiskContent}

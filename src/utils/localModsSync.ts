@@ -429,6 +429,52 @@ export async function importMcModsToInstanceOnHost(
   }
 }
 
+export interface DeleteInstanceFolderResult {
+  ok: boolean;
+  deleted: boolean;
+  deletedPaths?: string[];
+  error?: string;
+}
+
+export async function deleteInstanceFolderOnHost(
+  instance: GameInstance,
+  flags: HostBridgeFlags
+): Promise<DeleteInstanceFolderResult> {
+  const bridge = getBridgeBase(flags);
+  if (!bridge) {
+    return { ok: false, deleted: false, error: 'Conector Windows desconectado.' };
+  }
+  try {
+    const resp = await fetch(`${bridge.base}/instance/delete-folder`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        instanceName: sanitizeInstanceFolderName(instance.name),
+        rawInstanceName: instance.name,
+      }),
+    });
+    if (resp.status === 404) {
+      return {
+        ok: false,
+        deleted: false,
+        error: 'Seu conector Windows está desatualizado e ainda não apaga a pasta da instância.',
+      };
+    }
+    if (!resp.ok) {
+      return { ok: false, deleted: false, error: `Falha ao apagar pasta (HTTP ${resp.status}).` };
+    }
+    const data = await resp.json();
+    return {
+      ok: Boolean(data?.ok),
+      deleted: Boolean(data?.deleted ?? data?.ok),
+      deletedPaths: Array.isArray(data?.deletedPaths) ? data.deletedPaths : [],
+      error: data?.error || undefined,
+    };
+  } catch {
+    return { ok: false, deleted: false, error: 'Erro ao comunicar com o conector do Windows.' };
+  }
+}
+
 export async function openInstanceFolderOnHost(
   instance: GameInstance,
   subfolder: 'root' | 'mods' | 'resourcepacks' | 'shaderpacks' | 'datapacks' | 'saves' | 'screenshots',

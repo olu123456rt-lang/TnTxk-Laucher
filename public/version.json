@@ -1,14 +1,22 @@
 {
-  "version": "2.3.9",
-  "releasedAt": "21/12/2026",
-  "title": "Atualização v2.3.9 — Exclusão Real e Capas dos Mods",
-  "summary": "Apagar um mod no TnTxk Novo agora remove o arquivo de verdade da pasta da instância no Windows, e os mods colados manualmente passam a mostrar a capa/ícone automaticamente.",
+  "version": "2.3.10",
+  "releasedAt": "22/12/2026",
+  "title": "Atualização v2.3.10 — Exclusão da Pasta da Instância",
+  "summary": "Apagar uma instância no TnTxk Novo agora remove também a pasta completa dela em %APPDATA%\\.tntxk\\instances no Windows.",
   "highlights": [
-    "Exclusão real de arquivos .jar/.zip/.disabled em todas as subpastas da instância, mesmo com colchetes [] no nome ou atributo somente leitura.",
-    "Leitura da capa/ícone embutida no próprio arquivo .jar (Fabric, Quilt, Forge e NeoForge) + busca automática de capa no Modrinth via SHA-1.",
-    "Conector Windows atualizado para v4 com aviso automático para reiniciar quando estiver em versão antiga."
+    "Ao apagar uma instância (no botão Apagar ou em Configurações), a pasta correspondente dentro de .tntxk\\instances é excluída automaticamente.",
+    "Proteção de segurança: nunca apaga arquivos fora de .tntxk\\instances (como sua pasta .minecraft).",
+    "Conector Windows atualizado para v5 com substituição automática pelo instalador."
   ],
   "history": [
+    {
+      "version": "2.3.10",
+      "releasedAt": "22/12/2026",
+      "notes": [
+        "Apagar uma instância no TnTxk Novo agora também apaga a pasta completa dela em %APPDATA%\\.tntxk\\instances no Windows.",
+        "Aviso de confirmação atualizado e conector Windows v5 com limpeza segura."
+      ]
+    },
     {
       "version": "2.3.9",
       "releasedAt": "21/12/2026",

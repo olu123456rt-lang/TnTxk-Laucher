@@ -306,14 +306,14 @@ async function startServer() {
     }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     return res.json({
-      version: '2.3.9',
-      releasedAt: '21/12/2026',
-      title: 'TnTxk Launcher v2.3.9 — Exclusão Real e Capas dos Mods',
-      summary: 'Apagar um mod no TnTxk Novo agora remove o arquivo de verdade da pasta da instância no Windows, e mods colados manualmente exibem capa/ícone automaticamente.',
+      version: '2.3.10',
+      releasedAt: '22/12/2026',
+      title: 'TnTxk Launcher v2.3.10 — Exclusão da Pasta da Instância',
+      summary: 'Apagar uma instância no TnTxk Novo agora remove também a pasta completa dela em %APPDATA%\\.tntxk\\instances no Windows.',
       highlights: [
-        'Exclusão real de arquivos .jar/.zip/.disabled no Windows em todas as subpastas, mesmo com colchetes [] ou somente leitura.',
-        'Extração automática da capa/ícone embutida no .jar (Fabric, Quilt, Forge e NeoForge) + busca automática no Modrinth via SHA-1.',
-        'Conector Windows atualizado para v4 com aviso automático para reiniciar quando desatualizado.',
+        'Exclusão automática e segura da pasta da instância no Windows ao apagar pelo botão Apagar ou em Configurações.',
+        'Proteção total: apaga somente pastas dentro de .tntxk\\instances (nunca mexe em .minecraft).',
+        'Conector Windows atualizado para v5 com reinício automático pelo instalador.',
       ],
       history: [],
     });
@@ -1817,6 +1817,51 @@ exec python3 "$ROOT_DIR/bridge.py"
     } catch {
       return res.json({ ok: false });
     }
+  });
+
+  app.post('/api/instance/delete-folder', (req, res) => {
+    if (process.platform !== 'win32') {
+      return res.json({ ok: false, deleted: false, deletedPaths: [], error: 'Servidor remoto não acessa sua pasta local.' });
+    }
+    const { instanceName, rawInstanceName } = req.body || {};
+    const safeName = sanitizeInstFolder(String(instanceName || ''));
+    const rootInstances = path.resolve(getWindowsTntxkRoot(), 'instances');
+    const candidates = new Set<string>();
+    if (safeName && safeName !== '.' && safeName !== '..') {
+      candidates.add(safeName);
+    }
+    const rawBase = typeof rawInstanceName === 'string' ? path.basename(rawInstanceName.trim()) : '';
+    const altSanitized = rawBase.replace(/[\\/:*?"<>|]+/g, '_').trim();
+    if (altSanitized && altSanitized !== '.' && altSanitized !== '..') {
+      candidates.add(altSanitized);
+    }
+
+    const deletedPaths: string[] = [];
+    const errors: string[] = [];
+
+    for (const folderName of candidates) {
+      const target = path.resolve(rootInstances, folderName);
+      // Strict containment check: only allow direct children of .tntxk/instances
+      if (path.dirname(target).toLowerCase() !== rootInstances.toLowerCase()) continue;
+      if (target.toLowerCase() === rootInstances.toLowerCase()) continue;
+      if (!fs.existsSync(target)) continue;
+      try {
+        const st = fs.statSync(target);
+        if (!st.isDirectory()) continue;
+        fs.rmSync(target, { recursive: true, force: true, maxRetries: 2, retryDelay: 120 });
+        deletedPaths.push(target);
+      } catch (err) {
+        errors.push((err as Error)?.message || `Não foi possível apagar ${folderName}`);
+      }
+    }
+
+    const deleted = deletedPaths.length > 0;
+    const errorMsg = deleted
+      ? undefined
+      : errors.length > 0
+        ? `Não foi possível apagar a pasta (feche o Minecraft se estiver aberto): ${errors[0]}`
+        : 'Pasta da instância não encontrada no disco.';
+    return res.json({ ok: deleted, deleted, deletedPaths, error: errorMsg });
   });
 
   const windowsLaunchJobs = new Map<

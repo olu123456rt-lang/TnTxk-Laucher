@@ -2561,7 +2561,7 @@ export function generateWindowsDesktopInstallerBatch(
     '  \'try {\',',
     '  \'  $st = Invoke-RestMethod -Uri "http://127.0.0.1:25595/status" -TimeoutSec 2\',',
     '  \'  if ($st -and $st.ok) {\',',
-    '  \'    if ($st.supportsInstanceContentScan -eq $true -and [int]$st.executorVersion -ge 4) { $alive = $true } else { $needRestart = $true }\',',
+    '  \'    if ($st.supportsInstanceContentScan -eq $true -and [int]$st.executorVersion -ge 5) { $alive = $true } else { $needRestart = $true }\',',
     '  \'  }\',',
     '  \'} catch {}\',',
     '  \'if ($needRestart) {\',',
@@ -2764,7 +2764,7 @@ while ($Listener.IsListening) {
             break
         }
         if ($path -eq '/ping') {
-            Send-JsonResp $resp 200 @{ ok = $true; platform = 'windows'; app = 'TnTxk Executor'; executorVersion = 4; supportsInstanceContentScan = $true }
+            Send-JsonResp $resp 200 @{ ok = $true; platform = 'windows'; app = 'TnTxk Executor'; executorVersion = 5; supportsInstanceContentScan = $true; supportsInstanceFolderDelete = $true }
             continue
         }
 
@@ -2787,9 +2787,10 @@ while ($Listener.IsListening) {
             } catch {}
             Send-JsonResp $resp 200 @{
                 ok = $true
-                executorVersion = 4
+                executorVersion = 5
                 supportsEmbeddedLogs = $true
                 supportsInstanceContentScan = $true
+                supportsInstanceFolderDelete = $true
                 installedJavaVersions = $javas
                 hasSkMinecraft = (Test-Path (Join-Path $SkMcDir 'assets\\objects'))
             }
@@ -3299,6 +3300,43 @@ while ($Listener.IsListening) {
             } catch {
                 Send-JsonResp $resp 200 @{ ok = $false }
             }
+            continue
+        }
+
+        if ($path -eq '/instance/delete-folder' -and $req.HttpMethod -eq 'POST') {
+            $reader = New-Object System.IO.StreamReader($req.InputStream, [System.Text.Encoding]::UTF8)
+            $payload = ($reader.ReadToEnd() | ConvertFrom-Json)
+            $safeInst = (([string]$payload.instanceName) -replace '[^a-zA-Z0-9_-]+', '_').Trim('_')
+            $rawInst = ([string]$payload.rawInstanceName).Trim()
+            $instancesRoot = [System.IO.Path]::GetFullPath((Join-Path $RootDir 'instances'))
+            $candidates = New-Object System.Collections.Generic.List[string]
+            if ($safeInst -and ($safeInst -ne '.') -and ($safeInst -ne '..')) { $candidates.Add($safeInst) }
+            if ($rawInst) {
+                $altName = ($rawInst -replace '[\\\\/:*?"<>|]+', '_').Trim()
+                if ($altName -and ($altName -ne '.') -and ($altName -ne '..') -and (-not $candidates.Contains($altName))) {
+                    $candidates.Add($altName)
+                }
+            }
+            $deletedPaths = @()
+            $errors = @()
+            foreach ($cand in $candidates) {
+                $targetPath = [System.IO.Path]::GetFullPath((Join-Path $instancesRoot $cand))
+                $parentPath = [System.IO.Path]::GetDirectoryName($targetPath)
+                if ((-not $parentPath) -or ($parentPath -ine $instancesRoot) -or ($targetPath -ieq $instancesRoot)) { continue }
+                if (-not (Test-Path -LiteralPath $targetPath)) { continue }
+                try {
+                    Get-ChildItem -LiteralPath $targetPath -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object {
+                        try { if ($_.Attributes -band [System.IO.FileAttributes]::ReadOnly) { $_.Attributes = $_.Attributes -bxor [System.IO.FileAttributes]::ReadOnly } } catch {}
+                    }
+                    [System.IO.Directory]::Delete($targetPath, $true)
+                    $deletedPaths += $targetPath
+                } catch {
+                    $errors += $_.Exception.Message
+                }
+            }
+            $delOk = ($deletedPaths.Count -gt 0)
+            $errMsg = if (-not $delOk -and $errors.Count -gt 0) { "Nao foi possivel apagar a pasta (feche o Minecraft se estiver aberto): $($errors[0])" } elseif (-not $delOk) { 'Pasta da instancia nao encontrada.' } else { '' }
+            Send-JsonResp $resp 200 @{ ok = $delOk; deleted = $delOk; deletedPaths = @($deletedPaths); error = $errMsg }
             continue
         }
 

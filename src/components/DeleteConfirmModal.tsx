@@ -40,7 +40,7 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
             Tem certeza que deseja apagar a instância{' '}
             <strong className="text-white">{instance.name}</strong> ({instance.mcVersion})? Todos os{' '}
             <span className="font-mono text-white">{instance.mods.length}</span> mods e configurações desta
-            instância serão removidos permanentemente.
+            instância e a pasta dela no Windows (<span className="font-mono text-slate-200">.tntxk\instances</span>) serão removidos permanentemente.
           </p>
 
           <div className="flex items-center justify-end gap-3 pt-2">
