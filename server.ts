@@ -306,14 +306,14 @@ async function startServer() {
     }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     return res.json({
-      version: '2.3.14',
-      releasedAt: '22/12/2026',
-      title: 'TnTxk Launcher v2.3.14 — Correção da Tela Preta ao Detectar Mods',
-      summary: 'Corrige tela preta ao colocar mods manualmente na pasta protegendo contra overflow de localStorage, campos inválidos em .jar e adicionando ErrorBoundary.',
+      version: '2.3.15',
+      releasedAt: '23/12/2026',
+      title: 'TnTxk Launcher v2.3.15 — Correção do Forge em Versões Antigas (1.6–1.12.2)',
+      summary: 'Corrige o erro installClient is not a recognized option ao instalar Forge em versões antigas como 1.10, 1.8.9, 1.7.10 e 1.12.2.',
       highlights: [
-        'Proteção automática contra QuotaExceededError causado por ícones grandes em base64.',
-        'Validação segura de metadados de mods externos.',
-        'Tela de recuperação segura preservando suas instâncias.',
+        'Suporte nativo a instaladores Forge legados (v1) via install_profile.json.',
+        'Extração direta da biblioteca universal sem precisar de --installClient.',
+        'Normalização de URLs de bibliotecas antigas e filtro de clientreq.',
       ],
       history: [],
     });

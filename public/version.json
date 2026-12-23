@@ -1,14 +1,22 @@
 {
-  "version": "2.3.14",
-  "releasedAt": "22/12/2026",
-  "title": "Atualização v2.3.14 — Correção da Tela Preta ao Detectar Mods",
-  "summary": "Corrige o travamento de tela preta ao colocar mods manualmente na pasta da instância, protegendo o limite de armazenamento local, normalizando metadados de .jar e adicionando tela de recuperação segura.",
+  "version": "2.3.15",
+  "releasedAt": "23/12/2026",
+  "title": "Atualização v2.3.15 — Correção do Forge em Versões Antigas (1.6–1.12.2)",
+  "summary": "Corrige o erro 'installClient is not a recognized option' ao abrir Forge em versões antigas como 1.10, 1.8.9, 1.7.10 e 1.12.2, extraindo o perfil e a biblioteca universal direto do instalador oficial.",
   "highlights": [
-    "Corrige tela preta causada por excesso de ícones em base64 no armazenamento local ao escanear muitos mods.",
-    "Validação segura de nome, autor, versão e descrição em mods .jar colocados manualmente.",
-    "Nova proteção ErrorBoundary contra tela preta com botão de recuperação sem perder suas instâncias."
+    "Corrige instalação automática do Forge legado (1.6 até 1.12.2) sem depender da flag --installClient.",
+    "Extrai automaticamente o perfil JSON e o .jar universal de dentro do instalador oficial do Forge.",
+    "Atualiza URLs antigas de bibliotecas (files.minecraftforge.net) e ignora dependências exclusivas de servidor."
   ],
   "history": [
+    {
+      "version": "2.3.15",
+      "releasedAt": "23/12/2026",
+      "notes": [
+        "Corrige o erro 'joptsimple.UnrecognizedOptionException: installClient is not a recognized option' no Forge 1.10 (e demais versões antigas 1.6–1.12.2).",
+        "Extração direta de install_profile.json e da biblioteca universal, suporte a minecraftArguments e normalização de repositórios Maven."
+      ]
+    },
     {
       "version": "2.3.14",
       "releasedAt": "22/12/2026",

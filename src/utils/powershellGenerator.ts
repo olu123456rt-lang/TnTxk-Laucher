@@ -907,25 +907,65 @@ if ($LoaderType -eq 'fabric') {
                 Write-Host "[$LoaderType] Baixando instalador oficial ($InstUrl)..." -ForegroundColor Cyan
                 Invoke-WebRequest -Uri $InstUrl -OutFile $InstJar -UseBasicParsing -Headers @{ 'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) TnTxkLauncher/2.3.1' }
             }
-            Write-Host "[$LoaderType] Instalando cliente (pode levar 15-30s)..." -ForegroundColor Cyan
-            $prevEap = $ErrorActionPreference
-            $ErrorActionPreference = 'Continue'
-            & $JavaPair.Java -jar $InstJar --installClient $RootDir
-            $instExit = $LASTEXITCODE
-            $ErrorActionPreference = $prevEap
-            if ($instExit -ne 0) {
-                Remove-Item $InstJar -Force -ErrorAction SilentlyContinue
-                throw "Instalador do $LoaderType falhou (codigo $instExit) para Minecraft $McVersion."
+            $instZip = $null
+            if ($LoaderType -eq 'forge') {
+                try {
+                    $instZip = [System.IO.Compression.ZipFile]::OpenRead($InstJar)
+                    $profEntry = $instZip.Entries | Where-Object { $_.FullName -eq 'install_profile.json' } | Select-Object -First 1
+                    if ($profEntry) {
+                        $sr = New-Object System.IO.StreamReader($profEntry.Open(), [System.Text.Encoding]::UTF8)
+                        $profText = $sr.ReadToEnd()
+                        $sr.Dispose()
+                        $profObj = $profText | ConvertFrom-Json
+                        if ($profObj.versionInfo -and $profObj.install -and $profObj.install.filePath -and $profObj.install.path) {
+                            Write-Host "[$LoaderType] Instalador legado detectado (Minecraft $McVersion). Extraindo perfil e biblioteca universal..." -ForegroundColor Cyan
+                            $vId = if ($profObj.install.target) { [string]$profObj.install.target } else { [string]$profObj.versionInfo.id }
+                            $uRel = Resolve-MavenCoord ([string]$profObj.install.path)
+                            $uDest = Join-Path $LibrariesDir ($uRel -replace '/', '\\')
+                            $uDir = Split-Path $uDest -Parent
+                            if (-not (Test-Path $uDir)) { New-Item -ItemType Directory -Path $uDir -Force | Out-Null }
+                            $uFile = ([string]$profObj.install.filePath).Replace('\\', '/')
+                            $uEntry = $instZip.Entries | Where-Object { $_.FullName -eq $uFile -or $_.Name -eq (Split-Path $uFile -Leaf) } | Select-Object -First 1
+                            if (-not $uEntry) {
+                                throw "Biblioteca universal '$uFile' nao encontrada dentro do instalador Forge."
+                            }
+                            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($uEntry, $uDest, $true)
+                            $vDir = Join-Path $VersionsDir $vId
+                            if (-not (Test-Path $vDir)) { New-Item -ItemType Directory -Path $vDir -Force | Out-Null }
+                            $vJsonPath = Join-Path $vDir "$vId.json"
+                            $vJsonText = $profObj.versionInfo | ConvertTo-Json -Depth 25
+                            [IO.File]::WriteAllText($vJsonPath, $vJsonText, (New-Object System.Text.UTF8Encoding $false))
+                            $InstalledLoaderJson = Get-Item $vJsonPath
+                            Write-Host "[$LoaderType] Perfil legado $vId instalado com sucesso!" -ForegroundColor Green
+                        }
+                    }
+                } catch {
+                    Write-Host "[$LoaderType] Aviso ao ler install_profile.json: $($_.Exception.Message)" -ForegroundColor DarkYellow
+                } finally {
+                    if ($instZip) { try { $instZip.Dispose() } catch {} }
+                }
             }
-            $InstalledLoaderJson = Get-ChildItem -Path $VersionsDir -Filter '*.json' -Recurse -ErrorAction SilentlyContinue |
-                Where-Object {
-                    $dn = $_.Directory.Name
-                    ($LoaderType -eq 'neoforge' -and $dn -like "*neoforge*$ResolvedLoader*") -or
-                    ($LoaderType -eq 'forge' -and $dn -like "*$McVersion*forge*$ResolvedLoader*") -or
-                    ($LoaderType -eq 'forge' -and $dn -like "*$McVersion*forge*")
-                } |
-                Sort-Object LastWriteTime -Descending |
-                Select-Object -First 1
+            if (-not $InstalledLoaderJson) {
+                Write-Host "[$LoaderType] Instalando cliente (pode levar 15-30s)..." -ForegroundColor Cyan
+                $prevEap = $ErrorActionPreference
+                $ErrorActionPreference = 'Continue'
+                & $JavaPair.Java -jar $InstJar --installClient $RootDir
+                $instExit = $LASTEXITCODE
+                $ErrorActionPreference = $prevEap
+                if ($instExit -ne 0) {
+                    Remove-Item $InstJar -Force -ErrorAction SilentlyContinue
+                    throw "Instalador do $LoaderType falhou (codigo $instExit) para Minecraft $McVersion."
+                }
+                $InstalledLoaderJson = Get-ChildItem -Path $VersionsDir -Filter '*.json' -Recurse -ErrorAction SilentlyContinue |
+                    Where-Object {
+                        $dn = $_.Directory.Name
+                        ($LoaderType -eq 'neoforge' -and $dn -like "*neoforge*$ResolvedLoader*") -or
+                        ($LoaderType -eq 'forge' -and $dn -like "*$McVersion*forge*$ResolvedLoader*") -or
+                        ($LoaderType -eq 'forge' -and $dn -like "*$McVersion*forge*")
+                    } |
+                    Sort-Object LastWriteTime -Descending |
+                    Select-Object -First 1
+            }
         }
 
         if (-not $InstalledLoaderJson) {
@@ -938,6 +978,7 @@ if ($LoaderType -eq 'fabric') {
         $MissingLoaderLibs = @()
         foreach ($ll in $LoaderData.libraries) {
             if ($ll.rules -and (-not (Test-LibRules $ll.rules))) { continue }
+            if ($ll.clientreq -eq $false) { continue }
             if ($ll.downloads -and $ll.downloads.artifact) {
                 $rel = $ll.downloads.artifact.path
                 $dest = Join-Path $LibrariesDir ($rel -replace '/', '\\')
@@ -951,8 +992,9 @@ if ($LoaderType -eq 'fabric') {
                 $dest = Join-Path $LibrariesDir ($rel -replace '/', '\\')
                 if (-not (Try-CopySkLib $rel $dest)) {
                     if ($ll.url) {
-                        $MissingLoaderLibs += @{ Url = "$($ll.url.TrimEnd('/'))/$rel"; Path = $dest }
-                    } elseif ($ll.clientreq -ne $false -and $ll.name -notlike 'net.minecraftforge:forge:*') {
+                        $libBase = $ll.url.TrimEnd('/').Replace('http://files.minecraftforge.net/maven', 'https://maven.minecraftforge.net')
+                        $MissingLoaderLibs += @{ Url = "$libBase/$rel"; Path = $dest }
+                    } elseif ($ll.name -notlike 'net.minecraftforge:forge:*') {
                         $MissingLoaderLibs += @{ Url = "https://libraries.minecraft.net/$rel"; Path = $dest }
                     }
                 }
@@ -2652,21 +2694,61 @@ if ('__LOADER__' -eq 'fabric') {
             Write-Host "[$ldrType] Baixando instalador oficial..." -ForegroundColor Cyan
             Invoke-WebRequest -Uri $iUrl -OutFile $iJar -UseBasicParsing -Headers @{ 'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) TnTxkLauncher/2.3.1' }
         }
-        Write-Host "[$ldrType] Instalando cliente..." -ForegroundColor Cyan
-        & '__JAVA_EXE__' -jar $iJar --installClient $RootBase
-        if ($LASTEXITCODE -ne 0) { throw "Instalador $ldrType falhou (codigo $LASTEXITCODE)." }
-        $InstProf = Get-ChildItem -Path $VerRoot -Filter '*.json' -Recurse -ErrorAction SilentlyContinue | Where-Object {
-            $dn = $_.Directory.Name
-            ($ldrType -eq 'neoforge' -and $dn -like "*neoforge*$lVer*") -or ($ldrType -eq 'forge' -and $dn -like "*__MC_VER__*forge*")
-        } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        $iz = $null
+        if ($ldrType -eq 'forge') {
+            try {
+                $iz = [System.IO.Compression.ZipFile]::OpenRead($iJar)
+                $pe = $iz.Entries | Where-Object { $_.FullName -eq 'install_profile.json' } | Select-Object -First 1
+                if ($pe) {
+                    $sr2 = New-Object System.IO.StreamReader($pe.Open(), [System.Text.Encoding]::UTF8)
+                    $po = ($sr2.ReadToEnd()) | ConvertFrom-Json
+                    $sr2.Dispose()
+                    if ($po.versionInfo -and $po.install -and $po.install.filePath -and $po.install.path) {
+                        Write-Host "[$ldrType] Instalador legado detectado. Extraindo perfil e biblioteca universal..." -ForegroundColor Cyan
+                        $vid = if ($po.install.target) { [string]$po.install.target } else { [string]$po.versionInfo.id }
+                        $urel = Resolve-Coord ([string]$po.install.path)
+                        $udest = '__LIBS_DIR__\\' + ($urel -replace '/', '\\')
+                        $udir = Split-Path $udest -Parent
+                        if (-not (Test-Path $udir)) { New-Item -ItemType Directory -Path $udir -Force | Out-Null }
+                        $ufile = ([string]$po.install.filePath).Replace('\\', '/')
+                        $uent = $iz.Entries | Where-Object { $_.FullName -eq $ufile -or $_.Name -eq (Split-Path $ufile -Leaf) } | Select-Object -First 1
+                        if (-not $uent) { throw "Biblioteca universal '$ufile' nao encontrada no instalador Forge." }
+                        [System.IO.Compression.ZipFileExtensions]::ExtractToFile($uent, $udest, $true)
+                        $vdir = Join-Path $VerRoot $vid
+                        if (-not (Test-Path $vdir)) { New-Item -ItemType Directory -Path $vdir -Force | Out-Null }
+                        $vjpath = Join-Path $vdir "$vid.json"
+                        [IO.File]::WriteAllText($vjpath, ($po.versionInfo | ConvertTo-Json -Depth 25), (New-Object System.Text.UTF8Encoding $false))
+                        $InstProf = Get-Item $vjpath
+                    }
+                }
+            } catch {
+                Write-Host "[$ldrType] Aviso ao ler install_profile.json: $($_.Exception.Message)" -ForegroundColor DarkYellow
+            } finally {
+                if ($iz) { try { $iz.Dispose() } catch {} }
+            }
+        }
+        if (-not $InstProf) {
+            Write-Host "[$ldrType] Instalando cliente..." -ForegroundColor Cyan
+            & '__JAVA_EXE__' -jar $iJar --installClient $RootBase
+            if ($LASTEXITCODE -ne 0) { throw "Instalador $ldrType falhou (codigo $LASTEXITCODE)." }
+            $InstProf = Get-ChildItem -Path $VerRoot -Filter '*.json' -Recurse -ErrorAction SilentlyContinue | Where-Object {
+                $dn = $_.Directory.Name
+                ($ldrType -eq 'neoforge' -and $dn -like "*neoforge*$lVer*") -or ($ldrType -eq 'forge' -and $dn -like "*__MC_VER__*forge*")
+            } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        }
     }
     if ($InstProf) {
         $ld = Get-Content $InstProf.FullName -Raw | ConvertFrom-Json
         $MainClass = $ld.mainClass
         if ($ld.id) { $VerFinal = $ld.id }
-        $CpMap.Remove('minecraft:client')
+        if ($MainClass -like '*launchwrapper*') {
+            $CpMap['minecraft:client'] = $McJar
+        } else {
+            $CpMap.Remove('minecraft:client')
+        }
         $MissL = @()
         foreach ($ll in $ld.libraries) {
+            if ($ll.clientreq -eq $false) { continue }
             if ($ll.downloads -and $ll.downloads.artifact) {
                 $rl = $ll.downloads.artifact.path
                 $dp = '__LIBS_DIR__\\' + ($rl -replace '/', '\\')
@@ -2675,7 +2757,14 @@ if ('__LOADER__' -eq 'fabric') {
             } elseif ($ll.name) {
                 $rl = Resolve-Coord $ll.name
                 $dp = '__LIBS_DIR__\\' + ($rl -replace '/', '\\')
-                if (-not (Test-Path $dp) -and $ll.url) { $MissL += @{ Url = "$($ll.url.TrimEnd('/'))/$rl"; Path = $dp } }
+                if (-not (Test-Path $dp)) {
+                    if ($ll.url) {
+                        $lb = $ll.url.TrimEnd('/').Replace('http://files.minecraftforge.net/maven', 'https://maven.minecraftforge.net')
+                        $MissL += @{ Url = "$lb/$rl"; Path = $dp }
+                    } elseif ($ll.name -notlike 'net.minecraftforge:forge:*') {
+                        $MissL += @{ Url = "https://libraries.minecraft.net/$rl"; Path = $dp }
+                    }
+                }
                 $CpMap[(Get-Key $ll.name $rl)] = $dp
             }
         }
@@ -2683,6 +2772,11 @@ if ('__LOADER__' -eq 'fabric') {
         if ($ld.arguments) {
             Add-Args $ld.arguments.jvm $ExtraJvm
             Add-Args $ld.arguments.game $ExtraGame
+        } elseif ($ld.minecraftArguments) {
+            $ExtraGame.Clear()
+            foreach ($part in ($ld.minecraftArguments -split ' ')) {
+                if ($part) { $ExtraGame.Add($part) }
+            }
         }
     }
 }
