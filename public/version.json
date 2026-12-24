@@ -1,14 +1,22 @@
 {
-  "version": "2.3.15",
-  "releasedAt": "23/12/2026",
-  "title": "Atualização v2.3.15 — Correção do Forge em Versões Antigas (1.6–1.12.2)",
-  "summary": "Corrige o erro 'installClient is not a recognized option' ao abrir Forge em versões antigas como 1.10, 1.8.9, 1.7.10 e 1.12.2, extraindo o perfil e a biblioteca universal direto do instalador oficial.",
+  "version": "2.3.16",
+  "releasedAt": "24/12/2026",
+  "title": "Atualização v2.3.16 — Auto-Reparo de Mods Fabric (Kotlin / silk-core)",
+  "summary": "Adiciona download atômico com validação ZIP para mods e dependências, limpa automaticamente o cache .fabric\\processedMods e atualiza o fabric-language-kotlin quando ocorre erro de carregamento Kotlin ou silk-core.",
   "highlights": [
-    "Corrige instalação automática do Forge legado (1.6 até 1.12.2) sem depender da flag --installClient.",
-    "Extrai automaticamente o perfil JSON e o .jar universal de dentro do instalador oficial do Forge.",
-    "Atualiza URLs antigas de bibliotecas (files.minecraftforge.net) e ignora dependências exclusivas de servidor."
+    "Download seguro (.tmp) com validação ZIP para mods, dependências e modpacks do Modrinth.",
+    "Auto-reparo automático para falhas de 'Failed to load class file' com silk-core / fabric-language-kotlin.",
+    "Limpeza automática do cache .fabric\\processedMods e aviso claro de incompatibilidade de bytecode/Java."
   ],
   "history": [
+    {
+      "version": "2.3.16",
+      "releasedAt": "24/12/2026",
+      "notes": [
+        "Validação ZIP automática ao baixar mods e dependências para evitar arquivos .jar corrompidos.",
+        "Auto-reparo de .fabric\\processedMods e atualização segura do fabric-language-kotlin em erros de silk-core / KotlinBuiltIns."
+      ]
+    },
     {
       "version": "2.3.15",
       "releasedAt": "23/12/2026",

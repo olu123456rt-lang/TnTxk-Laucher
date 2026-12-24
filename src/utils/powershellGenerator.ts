@@ -1016,6 +1016,36 @@ if ($LoaderType -eq 'fabric') {
 }
 
 # 7. Baixar Mods, Shaders, Modpacks e Resource Packs do Catalogo (Modrinth)
+function Save-ContentFileSafe([string]$url, [string]$destPath, [bool]$validateZip) {
+    $parent = Split-Path $destPath -Parent
+    if (-not (Test-Path $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
+    $tmp = "$destPath.tntxk.tmp"
+    for ($try = 1; $try -le 2; $try++) {
+        try {
+            if (Test-Path $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+            Invoke-WebRequest -Uri $url -OutFile $tmp -UseBasicParsing -Headers @{ 'User-Agent' = 'TnTxkLauncher/2.3.16' }
+            if (-not (Test-Path $tmp) -or (Get-Item $tmp).Length -lt 64) { throw "Arquivo vazio ou incompleto." }
+            if ($validateZip) {
+                $zCheck = $null
+                try {
+                    $zCheck = [System.IO.Compression.ZipFile]::OpenRead($tmp)
+                    if ($zCheck.Entries.Count -lt 1) { throw "ZIP sem entradas." }
+                } finally {
+                    if ($zCheck) { try { $zCheck.Dispose() } catch {} }
+                }
+            }
+            Move-Item -LiteralPath $tmp -Destination $destPath -Force
+            return $true
+        } catch {
+            if (Test-Path $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+            if ($try -eq 2) {
+                Write-Host "  ! Falha ao baixar/validar $(Split-Path $destPath -Leaf): $($_.Exception.Message)" -ForegroundColor DarkYellow
+            }
+        }
+    }
+    return $false
+}
+
 if ($CatalogMods.Count -gt 0) {
     Write-Host "[Conteudo] Verificando $($CatalogMods.Count) item(ns) (mods/shaders/modpacks/recursos)..." -ForegroundColor Cyan
     foreach ($item in $CatalogMods) {
@@ -1030,17 +1060,17 @@ if ($CatalogMods.Count -gt 0) {
             $vers = $null
             if ($kind -eq 'mod' -or $kind -eq 'modpack') {
                 $api1 = "https://api.modrinth.com/v2/project/$($item.Slug)/version?loaders=%5B%22$LoaderType%22%5D&game_versions=%5B%22$McVersion%22%5D"
-                $vers = Invoke-RestMethod -Uri $api1 -Headers @{ 'User-Agent' = 'TnTxkLauncher/1.0' }
+                $vers = Invoke-RestMethod -Uri $api1 -Headers @{ 'User-Agent' = 'TnTxkLauncher/2.3.16' }
                 if (-not $vers -or $vers.Count -eq 0) {
                     Write-Host "  ! [$kind] $($item.Name) ainda nao possui versao para $McVersion ($LoaderType) - pulando para evitar crash." -ForegroundColor DarkYellow
                     continue
                 }
             } else {
                 $api1 = "https://api.modrinth.com/v2/project/$($item.Slug)/version?game_versions=%5B%22$McVersion%22%5D"
-                $vers = Invoke-RestMethod -Uri $api1 -Headers @{ 'User-Agent' = 'TnTxkLauncher/1.0' }
+                $vers = Invoke-RestMethod -Uri $api1 -Headers @{ 'User-Agent' = 'TnTxkLauncher/2.3.16' }
                 if (-not $vers -or $vers.Count -eq 0) {
                     $api2 = "https://api.modrinth.com/v2/project/$($item.Slug)/version"
-                    $vers = Invoke-RestMethod -Uri $api2 -Headers @{ 'User-Agent' = 'TnTxkLauncher/1.0' }
+                    $vers = Invoke-RestMethod -Uri $api2 -Headers @{ 'User-Agent' = 'TnTxkLauncher/2.3.16' }
                 }
             }
 
@@ -1050,20 +1080,21 @@ if ($CatalogMods.Count -gt 0) {
                 if (-not $fileObj) { continue }
 
                 $outPath = Join-Path $targetDir $fileObj.filename
+                $isZipKind = ($outPath -match '\\.(jar|zip|mrpack)$')
                 Write-Host "  + Baixando [$kind] $($item.Name)..." -ForegroundColor Gray
-                Invoke-WebRequest -Uri $fileObj.url -OutFile $outPath -UseBasicParsing
+                [void](Save-ContentFileSafe -url $fileObj.url -destPath $outPath -validateZip $isZipKind)
 
                 if ($kind -eq 'mod' -and $vers[0].dependencies) {
                     foreach ($dep in $vers[0].dependencies) {
                         if ($dep.dependency_type -ne 'required' -or -not $dep.project_id) { continue }
                         try {
-                            $depProj = Invoke-RestMethod -Uri "https://api.modrinth.com/v2/project/$($dep.project_id)" -Headers @{ 'User-Agent' = 'TnTxkLauncher/1.0' }
+                            $depProj = Invoke-RestMethod -Uri "https://api.modrinth.com/v2/project/$($dep.project_id)" -Headers @{ 'User-Agent' = 'TnTxkLauncher/2.3.16' }
                             $depSlug = [string]$depProj.slug
                             if (-not $depSlug) { continue }
                             $depExisting = Get-ChildItem -Path $ModsDir -Filter "*$depSlug*" -ErrorAction SilentlyContinue
                             if ($depExisting) { continue }
                             $depUrl = "https://api.modrinth.com/v2/project/$depSlug/version?loaders=%5B%22$LoaderType%22%5D&game_versions=%5B%22$McVersion%22%5D"
-                            $depVers = Invoke-RestMethod -Uri $depUrl -Headers @{ 'User-Agent' = 'TnTxkLauncher/1.0' }
+                            $depVers = Invoke-RestMethod -Uri $depUrl -Headers @{ 'User-Agent' = 'TnTxkLauncher/2.3.16' }
                             if ($depVers -and $depVers.Count -gt 0) {
                                 $depFile = ($depVers[0].files | Where-Object { $_.primary } | Select-Object -First 1)
                                 if (-not $depFile) { $depFile = $depVers[0].files | Select-Object -First 1 }
@@ -1071,7 +1102,7 @@ if ($CatalogMods.Count -gt 0) {
                                     $depOut = Join-Path $ModsDir $depFile.filename
                                     if (-not (Test-Path $depOut)) {
                                         Write-Host "  + Baixando dependencia obrigatoria $($depProj.title)..." -ForegroundColor Gray
-                                        Invoke-WebRequest -Uri $depFile.url -OutFile $depOut -UseBasicParsing
+                                        [void](Save-ContentFileSafe -url $depFile.url -destPath $depOut -validateZip ($depOut -match '\\.(jar|zip)$'))
                                     }
                                 }
                             }
@@ -1113,6 +1144,43 @@ if ($CatalogMods.Count -gt 0) {
                         }
                     } catch {
                         Write-Host "  ! Nao foi possivel extrair modpack $($item.Name): $($_.Exception.Message)" -ForegroundColor DarkYellow
+                    }
+                }
+            }
+        } catch {}
+    }
+}
+
+# 7b. Verificar integridade basica de mods .jar (evita ZipException / Failed to load class file no Fabric)
+if ($LoaderType -eq 'fabric' -and (Test-Path $ModsDir)) {
+    $needFlkRepair = $false
+    foreach ($mj in (Get-ChildItem -Path $ModsDir -Filter '*.jar' -File -ErrorAction SilentlyContinue)) {
+        $zTest = $null
+        try {
+            if ($mj.Length -lt 100) { throw "Arquivo muito pequeno ($($mj.Length) bytes)." }
+            $zTest = [System.IO.Compression.ZipFile]::OpenRead($mj.FullName)
+            if ($zTest.Entries.Count -lt 1) { throw "JAR vazio." }
+        } catch {
+            Write-Host "  ! [Mods] Arquivo corrompido detectado: $($mj.Name) ($($_.Exception.Message))" -ForegroundColor DarkYellow
+            if ($mj.Name -like '*fabric-language-kotlin*') {
+                $needFlkRepair = $true
+                Remove-Item -LiteralPath $mj.FullName -Force -ErrorAction SilentlyContinue
+            }
+        } finally {
+            if ($zTest) { try { $zTest.Dispose() } catch {} }
+        }
+    }
+    if ($needFlkRepair) {
+        try {
+            Write-Host "  + [Fabric] Reparando fabric-language-kotlin corrompido..." -ForegroundColor Cyan
+            $flkVers = Invoke-RestMethod -Uri "https://api.modrinth.com/v2/project/fabric-language-kotlin/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%22$McVersion%22%5D" -Headers @{ 'User-Agent' = 'TnTxkLauncher/2.3.16' }
+            if ($flkVers -and $flkVers.Count -gt 0) {
+                $flkFile = ($flkVers[0].files | Where-Object { $_.primary } | Select-Object -First 1)
+                if (-not $flkFile) { $flkFile = $flkVers[0].files | Select-Object -First 1 }
+                if ($flkFile) {
+                    $flkOut = Join-Path $ModsDir $flkFile.filename
+                    if (Save-ContentFileSafe -url $flkFile.url -destPath $flkOut -validateZip $true) {
+                        Write-Host "  + [Fabric] fabric-language-kotlin reparado: $($flkFile.filename)" -ForegroundColor Green
                     }
                 }
             }
@@ -1823,17 +1891,56 @@ try {
 if ($ExitCode -ne 0) {
     Write-Host "[TnTxk] O jogo encerrou com codigo $ExitCode. Resumo do erro:" -ForegroundColor Red
     try {
+        $diagText = ''
         $crashDir = Join-Path $InstanceDir 'crash-reports'
         $latestCrash = if (Test-Path $crashDir) { Get-ChildItem -Path $crashDir -Filter '*.txt' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1 } else { $null }
         if ($latestCrash -and $latestCrash.LastWriteTime -gt (Get-Date).AddMinutes(-5)) {
+            $diagText = (Get-Content -LiteralPath $latestCrash.FullName -Raw -ErrorAction SilentlyContinue)
             Write-Host "[Crash Report] $($latestCrash.Name):" -ForegroundColor Yellow
             Get-Content -LiteralPath $latestCrash.FullName -TotalCount 35 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ -ForegroundColor DarkYellow }
         } else {
             $logFile = Join-Path (Join-Path $InstanceDir 'logs') 'latest.log'
             if (Test-Path $logFile) {
+                $tailLines = @(Get-Content -LiteralPath $logFile -Tail 120 -ErrorAction SilentlyContinue)
+                $diagText = ($tailLines -join [Environment]::NewLine)
                 Write-Host "[latest.log] Ultimas linhas:" -ForegroundColor Yellow
-                Get-Content -LiteralPath $logFile -Tail 25 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ -ForegroundColor DarkYellow }
+                $tailLines | Select-Object -Last 25 | ForEach-Object { Write-Host $_ -ForegroundColor DarkYellow }
             }
+        }
+        if ($LoaderType -eq 'fabric' -and $diagText -and ($diagText -match 'Failed to load class file' -or $diagText -match 'KotlinBuiltIns' -or $diagText -match 'silk-core') -and ($diagText -match 'kotlin' -or $diagText -match 'fabric-language-kotlin' -or $diagText -match 'silk-core')) {
+            Write-Host ""
+            Write-Host "[Auto-Reparo] Erro de carregamento Kotlin / silk-core detectado no Fabric!" -ForegroundColor Cyan
+            $procModsDir = Join-Path (Join-Path $InstanceDir '.fabric') 'processedMods'
+            if (Test-Path $procModsDir) {
+                Remove-Item -LiteralPath $procModsDir -Recurse -Force -ErrorAction SilentlyContinue
+                Write-Host "[Auto-Reparo] Cache .fabric\\processedMods limpo." -ForegroundColor Green
+            }
+            if (Test-Path $ModsDir) {
+                try {
+                    $flkVers = Invoke-RestMethod -Uri "https://api.modrinth.com/v2/project/fabric-language-kotlin/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%22$McVersion%22%5D" -Headers @{ 'User-Agent' = 'TnTxkLauncher/2.3.16' }
+                    if ($flkVers -and $flkVers.Count -gt 0) {
+                        $flkFile = ($flkVers[0].files | Where-Object { $_.primary } | Select-Object -First 1)
+                        if (-not $flkFile) { $flkFile = $flkVers[0].files | Select-Object -First 1 }
+                        if ($flkFile) {
+                            $flkDest = Join-Path $ModsDir $flkFile.filename
+                            $oldFlk = @(Get-ChildItem -Path $ModsDir -Filter 'fabric-language-kotlin*.jar' -File -ErrorAction SilentlyContinue)
+                            if (-not (Test-Path $flkDest)) {
+                                if (Save-ContentFileSafe -url $flkFile.url -destPath $flkDest -validateZip $true) {
+                                    foreach ($of in $oldFlk) {
+                                        if ($of.FullName -ne $flkDest) { Remove-Item -LiteralPath $of.FullName -Force -ErrorAction SilentlyContinue }
+                                    }
+                                    Write-Host "[Auto-Reparo] fabric-language-kotlin atualizado para $($flkFile.filename)! Abra o jogo novamente." -ForegroundColor Green
+                                }
+                            } else {
+                                Write-Host "[Auto-Reparo] fabric-language-kotlin ja esta atualizado. Se o erro voltar, verifique se o mod silk-core/dependente esta na versao certa de $McVersion." -ForegroundColor Yellow
+                            }
+                        }
+                    }
+                } catch {}
+            }
+        }
+        if ($diagText -match 'Unsupported class file major version') {
+            Write-Host "[Dica] Incompatibilidade de versao de bytecode/Java detectada. Tente atualizar o Fabric Loader e os mods (ou trocar o motor Java nas Configuracoes)." -ForegroundColor Yellow
         }
     } catch {}
     if (-not $IsEmbedded) { Read-Host "Pressione ENTER para sair" }

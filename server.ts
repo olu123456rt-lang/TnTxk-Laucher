@@ -306,14 +306,14 @@ async function startServer() {
     }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     return res.json({
-      version: '2.3.15',
-      releasedAt: '23/12/2026',
-      title: 'TnTxk Launcher v2.3.15 — Correção do Forge em Versões Antigas (1.6–1.12.2)',
-      summary: 'Corrige o erro installClient is not a recognized option ao instalar Forge em versões antigas como 1.10, 1.8.9, 1.7.10 e 1.12.2.',
+      version: '2.3.16',
+      releasedAt: '24/12/2026',
+      title: 'TnTxk Launcher v2.3.16 — Auto-Reparo de Mods Fabric (Kotlin / silk-core)',
+      summary: 'Validação ZIP automática ao baixar mods e auto-reparo de .fabric/processedMods e fabric-language-kotlin em erros de silk-core / KotlinBuiltIns.',
       highlights: [
-        'Suporte nativo a instaladores Forge legados (v1) via install_profile.json.',
-        'Extração direta da biblioteca universal sem precisar de --installClient.',
-        'Normalização de URLs de bibliotecas antigas e filtro de clientreq.',
+        'Download seguro (.tmp) com verificação ZIP para mods e dependências.',
+        'Auto-reparo automático de cache .fabric/processedMods e fabric-language-kotlin.',
+        'Diagnóstico claro para erros de versão de bytecode/Java.',
       ],
       history: [],
     });
