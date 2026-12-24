@@ -306,14 +306,14 @@ async function startServer() {
     }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     return res.json({
-      version: '2.3.16',
+      version: '2.3.17',
       releasedAt: '24/12/2026',
-      title: 'TnTxk Launcher v2.3.16 — Auto-Reparo de Mods Fabric (Kotlin / silk-core)',
-      summary: 'Validação ZIP automática ao baixar mods e auto-reparo de .fabric/processedMods e fabric-language-kotlin em erros de silk-core / KotlinBuiltIns.',
+      title: 'TnTxk Launcher v2.3.17 — Verificação Profunda do Kotlin & Auto-Reabertura',
+      summary: 'Validação interna de kotlin-reflect e SHA-1, limpeza de .fabric/processedMods e remappedJars, reabertura automática e exibição completa de Caused by:.',
       highlights: [
-        'Download seguro (.tmp) com verificação ZIP para mods e dependências.',
-        'Auto-reparo automático de cache .fabric/processedMods e fabric-language-kotlin.',
-        'Diagnóstico claro para erros de versão de bytecode/Java.',
+        'Validação interna de kotlin-reflect e SHA-1 no fabric-language-kotlin.',
+        'Limpeza de caches .fabric e 1 reabertura automática após reparo.',
+        'Resumo de erro com todas as linhas Caused by: e causa raiz.',
       ],
       history: [],
     });

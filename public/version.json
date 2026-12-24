@@ -1,14 +1,22 @@
 {
-  "version": "2.3.16",
+  "version": "2.3.17",
   "releasedAt": "24/12/2026",
-  "title": "Atualização v2.3.16 — Auto-Reparo de Mods Fabric (Kotlin / silk-core)",
-  "summary": "Adiciona download atômico com validação ZIP para mods e dependências, limpa automaticamente o cache .fabric\\processedMods e atualiza o fabric-language-kotlin quando ocorre erro de carregamento Kotlin ou silk-core.",
+  "title": "Atualização v2.3.17 — Verificação Profunda do Kotlin & Auto-Reabertura",
+  "summary": "Valida o kotlin-reflect interno e SHA-1 do fabric-language-kotlin, limpa .fabric\\processedMods e .fabric\\remappedJars, evita repetição sem authlib em crash de mod, tenta reabrir automaticamente após reparar e destaca todas as linhas 'Caused by:'.",
   "highlights": [
-    "Download seguro (.tmp) com validação ZIP para mods, dependências e modpacks do Modrinth.",
-    "Auto-reparo automático para falhas de 'Failed to load class file' com silk-core / fabric-language-kotlin.",
-    "Limpeza automática do cache .fabric\\processedMods e aviso claro de incompatibilidade de bytecode/Java."
+    "Verificação interna de META-INF/jars/kotlin-reflect e SHA-1 oficial do Modrinth no fabric-language-kotlin.",
+    "Limpeza de .fabric\\processedMods e .fabric\\remappedJars + remoção de duplicatas e 1 reabertura automática.",
+    "Console passa a destacar todas as linhas 'Caused by:' e a causa raiz exata sem cortar no meio."
   ],
   "history": [
+    {
+      "version": "2.3.17",
+      "releasedAt": "24/12/2026",
+      "notes": [
+        "Verificação profunda do kotlin-reflect interno e SHA-1 do fabric-language-kotlin (mesmo se o arquivo já existir).",
+        "Limpeza de .fabric\\processedMods e .fabric\\remappedJars, 1 reabertura automática após reparo e exibição completa das linhas 'Caused by:'."
+      ]
+    },
     {
       "version": "2.3.16",
       "releasedAt": "24/12/2026",

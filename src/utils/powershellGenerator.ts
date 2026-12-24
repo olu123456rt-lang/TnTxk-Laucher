@@ -1151,9 +1151,99 @@ if ($CatalogMods.Count -gt 0) {
     }
 }
 
-# 7b. Verificar integridade basica de mods .jar (evita ZipException / Failed to load class file no Fabric)
+# 7b. Verificar integridade profunda de mods .jar (incluindo kotlin-reflect interno no Fabric)
+function Test-FlkJarDeep([string]$jarPath) {
+    $outerZip = $null
+    $innerZip = $null
+    $tmpInner = Join-Path ([IO.Path]::GetTempPath()) ("tntxk-kref-" + [Guid]::NewGuid().ToString('N') + ".jar")
+    try {
+        if (-not (Test-Path $jarPath) -or (Get-Item $jarPath).Length -lt 50000) { return $false }
+        $outerZip = [System.IO.Compression.ZipFile]::OpenRead($jarPath)
+        $krefEntry = $outerZip.Entries | Where-Object { $_.FullName -like 'META-INF/jars/kotlin-reflect-*.jar' } | Select-Object -First 1
+        if (-not $krefEntry) { return $false }
+        [System.IO.Compression.ZipFileExtensions]::ExtractToFile($krefEntry, $tmpInner, $true)
+        $innerZip = [System.IO.Compression.ZipFile]::OpenRead($tmpInner)
+        $kbEntry = $innerZip.Entries | Where-Object { $_.FullName -eq 'kotlin/reflect/jvm/internal/impl/builtins/KotlinBuiltIns$2.class' } | Select-Object -First 1
+        if (-not $kbEntry -or $kbEntry.Length -lt 500) { return $false }
+        $s = $kbEntry.Open()
+        $hdr = New-Object byte[] 4
+        $read = $s.Read($hdr, 0, 4)
+        $s.Dispose()
+        return ($read -eq 4 -and $hdr[0] -eq 0xCA -and $hdr[1] -eq 0xFE -and $hdr[2] -eq 0xBA -and $hdr[3] -eq 0xBE)
+    } catch {
+        return $false
+    } finally {
+        if ($innerZip) { try { $innerZip.Dispose() } catch {} }
+        if ($outerZip) { try { $outerZip.Dispose() } catch {} }
+        if (Test-Path $tmpInner) { Remove-Item -LiteralPath $tmpInner -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+function Repair-FabricKotlinAndCache([bool]$clearFabricCache) {
+    $didChange = $false
+    if ($clearFabricCache) {
+        foreach ($sub in @('processedMods', 'remappedJars')) {
+            $cacheDir = Join-Path (Join-Path $InstanceDir '.fabric') $sub
+            if (Test-Path $cacheDir) {
+                Remove-Item -LiteralPath $cacheDir -Recurse -Force -ErrorAction SilentlyContinue
+                Write-Host "[Auto-Reparo] Cache .fabric\\$sub limpo." -ForegroundColor Green
+                $didChange = $true
+            }
+        }
+    }
+    if (-not (Test-Path $ModsDir)) { return $didChange }
+    try {
+        $flkVers = Invoke-RestMethod -Uri "https://api.modrinth.com/v2/project/fabric-language-kotlin/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%22$McVersion%22%5D" -Headers @{ 'User-Agent' = 'TnTxkLauncher/2.3.17' }
+        if ($flkVers -and $flkVers.Count -gt 0) {
+            $flkFile = ($flkVers[0].files | Where-Object { $_.primary } | Select-Object -First 1)
+            if (-not $flkFile) { $flkFile = $flkVers[0].files | Select-Object -First 1 }
+            if ($flkFile) {
+                $expectedSha1 = if ($flkFile.hashes -and $flkFile.hashes.sha1) { ([string]$flkFile.hashes.sha1).ToLowerInvariant() } else { '' }
+                $flkDest = Join-Path $ModsDir $flkFile.filename
+                $oldFlk = @(Get-ChildItem -Path $ModsDir -Filter 'fabric-language-kotlin*.jar' -File -ErrorAction SilentlyContinue)
+                $needsDownload = -not (Test-Path $flkDest)
+                if (-not $needsDownload) {
+                    if (-not (Test-FlkJarDeep $flkDest)) {
+                        $needsDownload = $true
+                        Write-Host "[Auto-Reparo] kotlin-reflect interno corrompido em $($flkFile.filename). Rebaixando..." -ForegroundColor Yellow
+                    } elseif ($expectedSha1) {
+                        $actualSha1 = (Get-FileHash -LiteralPath $flkDest -Algorithm SHA1).Hash.ToLowerInvariant()
+                        if ($actualSha1 -ne $expectedSha1) {
+                            $needsDownload = $true
+                            Write-Host "[Auto-Reparo] SHA1 invalido em $($flkFile.filename). Rebaixando copia oficial..." -ForegroundColor Yellow
+                        }
+                    }
+                }
+                if ($needsDownload) {
+                    if (Save-ContentFileSafe -url $flkFile.url -destPath $flkDest -validateZip $true) {
+                        if (Test-FlkJarDeep $flkDest) {
+                            foreach ($of in $oldFlk) {
+                                if ($of.FullName -ne $flkDest) { Remove-Item -LiteralPath $of.FullName -Force -ErrorAction SilentlyContinue }
+                            }
+                            Write-Host "[Auto-Reparo] fabric-language-kotlin verificado e pronto: $($flkFile.filename)" -ForegroundColor Green
+                            $didChange = $true
+                        } else {
+                            Write-Host "[Auto-Reparo] Aviso: arquivo baixado de fabric-language-kotlin nao passou na validacao interna." -ForegroundColor DarkYellow
+                        }
+                    }
+                } elseif ($oldFlk.Count -gt 1) {
+                    foreach ($of in $oldFlk) {
+                        if ($of.FullName -ne $flkDest) {
+                            Remove-Item -LiteralPath $of.FullName -Force -ErrorAction SilentlyContinue
+                            Write-Host "[Auto-Reparo] Duplicata antiga removida: $($of.Name)" -ForegroundColor Green
+                            $didChange = $true
+                        }
+                    }
+                }
+            }
+        }
+    } catch {}
+    return $didChange
+}
+
 if ($LoaderType -eq 'fabric' -and (Test-Path $ModsDir)) {
-    $needFlkRepair = $false
+    $flkFound = @(Get-ChildItem -Path $ModsDir -Filter 'fabric-language-kotlin*.jar' -File -ErrorAction SilentlyContinue)
+    $needFlkPreRepair = ($flkFound.Count -gt 1)
     foreach ($mj in (Get-ChildItem -Path $ModsDir -Filter '*.jar' -File -ErrorAction SilentlyContinue)) {
         $zTest = $null
         try {
@@ -1163,28 +1253,21 @@ if ($LoaderType -eq 'fabric' -and (Test-Path $ModsDir)) {
         } catch {
             Write-Host "  ! [Mods] Arquivo corrompido detectado: $($mj.Name) ($($_.Exception.Message))" -ForegroundColor DarkYellow
             if ($mj.Name -like '*fabric-language-kotlin*') {
-                $needFlkRepair = $true
+                $needFlkPreRepair = $true
                 Remove-Item -LiteralPath $mj.FullName -Force -ErrorAction SilentlyContinue
             }
         } finally {
             if ($zTest) { try { $zTest.Dispose() } catch {} }
         }
     }
-    if ($needFlkRepair) {
-        try {
-            Write-Host "  + [Fabric] Reparando fabric-language-kotlin corrompido..." -ForegroundColor Cyan
-            $flkVers = Invoke-RestMethod -Uri "https://api.modrinth.com/v2/project/fabric-language-kotlin/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%22$McVersion%22%5D" -Headers @{ 'User-Agent' = 'TnTxkLauncher/2.3.16' }
-            if ($flkVers -and $flkVers.Count -gt 0) {
-                $flkFile = ($flkVers[0].files | Where-Object { $_.primary } | Select-Object -First 1)
-                if (-not $flkFile) { $flkFile = $flkVers[0].files | Select-Object -First 1 }
-                if ($flkFile) {
-                    $flkOut = Join-Path $ModsDir $flkFile.filename
-                    if (Save-ContentFileSafe -url $flkFile.url -destPath $flkOut -validateZip $true) {
-                        Write-Host "  + [Fabric] fabric-language-kotlin reparado: $($flkFile.filename)" -ForegroundColor Green
-                    }
-                }
-            }
-        } catch {}
+    if (-not $needFlkPreRepair -and $flkFound.Count -eq 1) {
+        if (-not (Test-FlkJarDeep $flkFound[0].FullName)) {
+            Write-Host "  ! [Mods] $($flkFound[0].Name) falhou na verificacao interna de kotlin-reflect." -ForegroundColor Yellow
+            $needFlkPreRepair = $true
+        }
+    }
+    if ($needFlkPreRepair) {
+        [void](Repair-FabricKotlinAndCache $true)
     }
 }
 
@@ -1864,19 +1947,60 @@ if ($DirectServerAddr) {
 $UsedAuthlibAgent = ($SkinPort -gt 0 -and (Test-Path $AuthlibJar))
 Write-Host "[TnTxk] Abrindo janela do Minecraft ($McVersion - $LoaderType)..." -ForegroundColor Green
 $JvmArgsArray = $FinalJvmArgs.ToArray()
+function Get-LatestCrashSummary {
+    $resObj = @{ Text = ''; Lines = @(); IsModKotlinCrash = $false; Source = '' }
+    try {
+        $crashDir = Join-Path $InstanceDir 'crash-reports'
+        $latestCrash = if (Test-Path $crashDir) { Get-ChildItem -Path $crashDir -Filter '*.txt' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1 } else { $null }
+        if ($latestCrash -and $latestCrash.LastWriteTime -gt (Get-Date).AddMinutes(-5)) {
+            $lines = @(Get-Content -LiteralPath $latestCrash.FullName -ErrorAction SilentlyContinue)
+            $resObj.Lines = $lines
+            $resObj.Text = ($lines -join [Environment]::NewLine)
+            $resObj.Source = "Crash Report: $($latestCrash.Name)"
+        } else {
+            $logFile = Join-Path (Join-Path $InstanceDir 'logs') 'latest.log'
+            if (Test-Path $logFile) {
+                $lines = @(Get-Content -LiteralPath $logFile -Tail 160 -ErrorAction SilentlyContinue)
+                $resObj.Lines = $lines
+                $resObj.Text = ($lines -join [Environment]::NewLine)
+                $resObj.Source = 'latest.log'
+            }
+        }
+        $dt = $resObj.Text
+        if ($LoaderType -eq 'fabric' -and $dt -and ($dt -match 'Failed to load class file' -or $dt -match 'KotlinBuiltIns' -or $dt -match 'silk-core') -and ($dt -match 'kotlin' -or $dt -match 'fabric-language-kotlin' -or $dt -match 'silk-core')) {
+            $resObj.IsModKotlinCrash = $true
+        }
+    } catch {}
+    return $resObj
+}
+
+$DidKotlinRepairRetry = $false
 Push-Location $InstanceDir
 $prevEapGame = $ErrorActionPreference
 try {
     $ErrorActionPreference = 'Continue'
     & $JavaPair.Java @JvmArgsArray
     $ExitCode = $LASTEXITCODE
-    if ($ExitCode -ne 0 -and $UsedAuthlibAgent) {
+    $crashInfo = if ($ExitCode -ne 0) { Get-LatestCrashSummary } else { $null }
+    if ($ExitCode -ne 0 -and $crashInfo -and $crashInfo.IsModKotlinCrash) {
+        Write-Host ""
+        Write-Host "[Auto-Reparo] Erro de carregamento Kotlin / silk-core detectado no Fabric!" -ForegroundColor Cyan
+        $repaired = Repair-FabricKotlinAndCache $true
+        if ($repaired -and -not $DidKotlinRepairRetry) {
+            $DidKotlinRepairRetry = $true
+            Write-Host "[Auto-Reparo] Reabrindo $McVersion ($LoaderType) apos reparar cache/Kotlin..." -ForegroundColor Cyan
+            & $JavaPair.Java @JvmArgsArray
+            $ExitCode = $LASTEXITCODE
+            $crashInfo = if ($ExitCode -ne 0) { Get-LatestCrashSummary } else { $null }
+        }
+    } elseif ($ExitCode -ne 0 -and $UsedAuthlibAgent -and (-not ($crashInfo -and $crashInfo.Text -match 'EntrypointException'))) {
         Write-Host ""
         Write-Host "[Skin] O jogo fechou (codigo $ExitCode) com o injetor de skin local ativo." -ForegroundColor Yellow
         Write-Host "[Skin] Tentando abrir $McVersion ($LoaderType) novamente sem o injetor de skin..." -ForegroundColor Cyan
         $RetryArgs = @($FinalJvmArgs | Where-Object { $_ -notlike '-javaagent:*authlib-injector*' -and $_ -notlike '-Dauthlibinjector.*' })
         & $JavaPair.Java @RetryArgs
         $ExitCode = $LASTEXITCODE
+        $crashInfo = if ($ExitCode -ne 0) { Get-LatestCrashSummary } else { $null }
     }
 } finally {
     $ErrorActionPreference = $prevEapGame
@@ -1891,53 +2015,29 @@ try {
 if ($ExitCode -ne 0) {
     Write-Host "[TnTxk] O jogo encerrou com codigo $ExitCode. Resumo do erro:" -ForegroundColor Red
     try {
-        $diagText = ''
-        $crashDir = Join-Path $InstanceDir 'crash-reports'
-        $latestCrash = if (Test-Path $crashDir) { Get-ChildItem -Path $crashDir -Filter '*.txt' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1 } else { $null }
-        if ($latestCrash -and $latestCrash.LastWriteTime -gt (Get-Date).AddMinutes(-5)) {
-            $diagText = (Get-Content -LiteralPath $latestCrash.FullName -Raw -ErrorAction SilentlyContinue)
-            Write-Host "[Crash Report] $($latestCrash.Name):" -ForegroundColor Yellow
-            Get-Content -LiteralPath $latestCrash.FullName -TotalCount 35 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ -ForegroundColor DarkYellow }
-        } else {
-            $logFile = Join-Path (Join-Path $InstanceDir 'logs') 'latest.log'
-            if (Test-Path $logFile) {
-                $tailLines = @(Get-Content -LiteralPath $logFile -Tail 120 -ErrorAction SilentlyContinue)
-                $diagText = ($tailLines -join [Environment]::NewLine)
-                Write-Host "[latest.log] Ultimas linhas:" -ForegroundColor Yellow
-                $tailLines | Select-Object -Last 25 | ForEach-Object { Write-Host $_ -ForegroundColor DarkYellow }
+        if (-not $crashInfo) { $crashInfo = Get-LatestCrashSummary }
+        $diagText = $crashInfo.Text
+        if ($crashInfo.Lines.Count -gt 0) {
+            Write-Host "[$($crashInfo.Source)] Causa raiz:" -ForegroundColor Yellow
+            $lastCausedIdx = -1
+            for ($ci = 0; $ci -lt $crashInfo.Lines.Count; $ci++) {
+                if ($crashInfo.Lines[$ci] -match '^\\s*Caused by:') {
+                    Write-Host $crashInfo.Lines[$ci] -ForegroundColor Red
+                    $lastCausedIdx = $ci
+                }
+            }
+            if ($lastCausedIdx -ge 0) {
+                $endIdx = [Math]::Min($crashInfo.Lines.Count - 1, $lastCausedIdx + 6)
+                for ($ci = $lastCausedIdx + 1; $ci -le $endIdx; $ci++) {
+                    Write-Host $crashInfo.Lines[$ci] -ForegroundColor DarkYellow
+                }
+            } else {
+                $crashInfo.Lines | Select-Object -Last 20 | ForEach-Object { Write-Host $_ -ForegroundColor DarkYellow }
             }
         }
-        if ($LoaderType -eq 'fabric' -and $diagText -and ($diagText -match 'Failed to load class file' -or $diagText -match 'KotlinBuiltIns' -or $diagText -match 'silk-core') -and ($diagText -match 'kotlin' -or $diagText -match 'fabric-language-kotlin' -or $diagText -match 'silk-core')) {
-            Write-Host ""
-            Write-Host "[Auto-Reparo] Erro de carregamento Kotlin / silk-core detectado no Fabric!" -ForegroundColor Cyan
-            $procModsDir = Join-Path (Join-Path $InstanceDir '.fabric') 'processedMods'
-            if (Test-Path $procModsDir) {
-                Remove-Item -LiteralPath $procModsDir -Recurse -Force -ErrorAction SilentlyContinue
-                Write-Host "[Auto-Reparo] Cache .fabric\\processedMods limpo." -ForegroundColor Green
-            }
-            if (Test-Path $ModsDir) {
-                try {
-                    $flkVers = Invoke-RestMethod -Uri "https://api.modrinth.com/v2/project/fabric-language-kotlin/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%22$McVersion%22%5D" -Headers @{ 'User-Agent' = 'TnTxkLauncher/2.3.16' }
-                    if ($flkVers -and $flkVers.Count -gt 0) {
-                        $flkFile = ($flkVers[0].files | Where-Object { $_.primary } | Select-Object -First 1)
-                        if (-not $flkFile) { $flkFile = $flkVers[0].files | Select-Object -First 1 }
-                        if ($flkFile) {
-                            $flkDest = Join-Path $ModsDir $flkFile.filename
-                            $oldFlk = @(Get-ChildItem -Path $ModsDir -Filter 'fabric-language-kotlin*.jar' -File -ErrorAction SilentlyContinue)
-                            if (-not (Test-Path $flkDest)) {
-                                if (Save-ContentFileSafe -url $flkFile.url -destPath $flkDest -validateZip $true) {
-                                    foreach ($of in $oldFlk) {
-                                        if ($of.FullName -ne $flkDest) { Remove-Item -LiteralPath $of.FullName -Force -ErrorAction SilentlyContinue }
-                                    }
-                                    Write-Host "[Auto-Reparo] fabric-language-kotlin atualizado para $($flkFile.filename)! Abra o jogo novamente." -ForegroundColor Green
-                                }
-                            } else {
-                                Write-Host "[Auto-Reparo] fabric-language-kotlin ja esta atualizado. Se o erro voltar, verifique se o mod silk-core/dependente esta na versao certa de $McVersion." -ForegroundColor Yellow
-                            }
-                        }
-                    }
-                } catch {}
-            }
+        if ($crashInfo.IsModKotlinCrash) {
+            Write-Host "[Diagnostico] O erro vem da dupla silk-core + fabric-language-kotlin (veja as linhas 'Caused by:' vermelhas acima)." -ForegroundColor Yellow
+            Write-Host "[Diagnostico] Se mesmo apos o auto-reparo continuar fechando, teste atualizar ou remover o mod que usa Silk (ex: silk-all / veinminer) ou enviar a ultima linha 'Caused by:'." -ForegroundColor Yellow
         }
         if ($diagText -match 'Unsupported class file major version') {
             Write-Host "[Dica] Incompatibilidade de versao de bytecode/Java detectada. Tente atualizar o Fabric Loader e os mods (ou trocar o motor Java nas Configuracoes)." -ForegroundColor Yellow
