@@ -1,14 +1,23 @@
 {
-  "version": "2.3.18",
+  "version": "2.3.19",
   "releasedAt": "27/12/2026",
-  "title": "Atualização v2.3.18 — Edição Especial de Natal no Site",
-  "summary": "O site oficial (/download) ganhou visual especial de Natal com vila nevada em voxels, luzinhas sutis no topo, paleta verde-pinheiro/vermelho/dourado e neve suave caindo (com botão para ligar ou desligar).",
+  "title": "Atualização v2.3.19 — Edição Especial de Natal Completa",
+  "summary": "Site oficial (/download) e launcher principal (/) atualizados para o Natal com vila nevada em destaque, cordão de luzinhas corrigido com brilho suave, neve visível e notícia de Natal no lugar de Halloween.",
   "highlights": [
-    "Novo visual de Natal no site oficial com cenários nevados em estilo voxel.",
-    "Neve suave caindo com botão para ligar/desligar no rodapé e suporte a redução de movimento.",
-    "Todas as abas (Início, Baixar, Novidades, Roteiro, Servidores e Blog) atualizadas na paleta natalina."
+    "Cenário nevado de Natal bem visível no banner principal e na chamada final do site.",
+    "Cordão de luzinhas natalinas corrigido (sem corte) com brilho suave no topo do site e do launcher.",
+    "Card antigo 'Halloween nos Realms & Mapas' trocado por 'Natal nos Realms & Mapas' no launcher."
   ],
   "history": [
+    {
+      "version": "2.3.19",
+      "releasedAt": "27/12/2026",
+      "notes": [
+        "Vila nevada em voxels e estrada iluminada agora bem visíveis no site (/download) com contraste equilibrado.",
+        "Cordão de luzinhas natalinas no topo corrigido (antes estava cortado) com brilho suave em dourado, vermelho e verde.",
+        "Launcher principal (/) atualizado com clima de Natal, neve sutil e notícia 'Natal nos Realms & Mapas' no lugar de Halloween."
+      ]
+    },
     {
       "version": "2.3.18",
       "releasedAt": "27/12/2026",

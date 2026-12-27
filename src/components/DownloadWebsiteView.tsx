@@ -62,14 +62,14 @@ interface DownloadWebsiteViewProps {
 const CHRISTMAS_HERO_BG = '/src/assets/images/christmas_hero_bg_1798368075764.jpg';
 const CHRISTMAS_CTA_BG = '/src/assets/images/christmas_cta_bg_1798368076444.jpg';
 
-const SNOWFLAKES = Array.from({ length: 28 }, (_, i) => ({
+const SNOWFLAKES = Array.from({ length: 42 }, (_, i) => ({
   id: i,
   left: ((i * 37 + 11) % 100),
-  size: 2 + (i % 4),
-  duration: 10 + ((i * 7) % 12),
-  delay: -((i * 1.9) % 16),
-  drift: ((i % 2 === 0 ? 1 : -1) * (12 + ((i * 5) % 24))),
-  opacity: 0.25 + ((i % 5) * 0.1),
+  size: 2 + (i % 5),
+  duration: 9 + ((i * 7) % 11),
+  delay: -((i * 1.4) % 15),
+  drift: ((i % 2 === 0 ? 1 : -1) * (14 + ((i * 5) % 28))),
+  opacity: 0.4 + ((i % 5) * 0.11),
 }));
 
 const NAV_ITEMS: { id: SiteTab; label: string }[] = [
@@ -421,14 +421,14 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
   const roadmapPreview = ROADMAP_ITEMS.slice(0, 5);
 
   return (
-    <div className="min-h-screen bg-[#060b0a] text-[#f4f6f5] flex flex-col selection:bg-[#b91c1c]/45 selection:text-white relative overflow-x-clip">
-      {/* Subtle Winter Pine & Lantern Ambient Glows */}
+    <div className="min-h-screen bg-[#07110e] text-[#f4f6f5] flex flex-col selection:bg-[#b91c1c]/45 selection:text-white relative overflow-x-clip">
+      {/* Winter Pine, Crimson & Warm Lantern Ambient Glows */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0"
         style={{
           backgroundImage:
-            'radial-gradient(ellipse 65% 42% at 50% -10%, rgba(22, 101, 52, 0.24), transparent 70%), radial-gradient(ellipse 40% 35% at 12% 24%, rgba(185, 28, 28, 0.14), transparent 70%), radial-gradient(ellipse 38% 32% at 88% 34%, rgba(217, 164, 65, 0.12), transparent 70%)',
+            'radial-gradient(ellipse 72% 46% at 50% -8%, rgba(22, 101, 52, 0.36), transparent 70%), radial-gradient(ellipse 46% 38% at 10% 22%, rgba(185, 28, 28, 0.24), transparent 70%), radial-gradient(ellipse 44% 36% at 90% 30%, rgba(217, 164, 65, 0.18), transparent 70%)',
         }}
       />
 
@@ -521,23 +521,29 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
           </div>
         </div>
 
-        {/* Subtle Festive Fairy-Light Hairline */}
+        {/* Unclipped Twinkling Christmas Garland String */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute left-0 right-0 -bottom-[2px] h-[3px] flex items-center justify-around overflow-hidden opacity-75"
+          className="pointer-events-none absolute left-0 right-0 -bottom-[10px] h-4 flex items-center justify-around px-2"
         >
-          {Array.from({ length: 24 }, (_, idx) => (
-            <span
-              key={idx}
-              className={`w-1.5 h-1.5 rounded-full ${
-                idx % 3 === 0
-                  ? 'bg-[#f0c980] shadow-[0_0_6px_rgba(240,201,128,0.7)]'
-                  : idx % 3 === 1
-                    ? 'bg-[#ef4444] shadow-[0_0_6px_rgba(239,68,68,0.65)]'
-                    : 'bg-[#22c55e] shadow-[0_0_6px_rgba(34,197,94,0.6)]'
-              }`}
-            />
-          ))}
+          <span className="absolute left-0 right-0 top-[5px] h-px bg-emerald-900/75" />
+          {Array.from({ length: 28 }, (_, idx) => {
+            const colorClass =
+              idx % 3 === 0
+                ? 'bg-[#f5d28a] shadow-[0_0_10px_2px_rgba(245,210,138,0.85)]'
+                : idx % 3 === 1
+                  ? 'bg-[#ef4444] shadow-[0_0_10px_2px_rgba(239,68,68,0.82)]'
+                  : 'bg-[#22c55e] shadow-[0_0_10px_2px_rgba(34,197,94,0.8)]';
+            return (
+              <span
+                key={idx}
+                className={`tntxk-bulb relative z-10 w-2 h-2.5 rounded-b-full rounded-t-[2px] ${
+                  idx % 2 === 0 ? 'translate-y-[1px]' : 'translate-y-[3px]'
+                } ${colorClass}`}
+                style={{ animationDelay: `${(idx * 0.27) % 2.6}s` }}
+              />
+            );
+          })}
         </div>
 
         {/* Mobile Dropdown Navigation */}
@@ -651,44 +657,45 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
         {activeTab === 'inicio' && (
           <>
             {/* Christmas Voxel Village Hero Section */}
-            <section className="relative overflow-hidden border-b border-white/[0.06]">
+            <section className="relative overflow-hidden border-b border-amber-200/15">
               {!heroBgFailed ? (
                 <img
                   src={CHRISTMAS_HERO_BG}
                   alt="Vila nevada em estilo voxel com árvore de Natal iluminada"
                   referrerPolicy="no-referrer"
                   onError={() => setHeroBgFailed(true)}
-                  className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center opacity-55"
+                  className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center opacity-85"
                 />
               ) : (
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#0f241e] via-[#091210] to-[#1a0d0e]"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#0f2c23] via-[#091512] to-[#261113]"
                 />
               )}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#060b0a]/72 via-[#060b0a]/62 to-[#060b0a]"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#07110e]/58 via-[#07110e]/42 to-[#07110e]"
               />
 
-              <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-14 sm:pt-20 pb-14 sm:pb-20">
+              <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-16 sm:pt-24 pb-16 sm:pb-20">
                 <div className="max-w-3xl mx-auto text-center space-y-6">
                   <button
                     type="button"
                     onClick={() => navigateTab('novidades')}
-                    className="inline-flex items-center gap-2 text-xs font-mono text-amber-100/90 hover:text-white transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-2 text-xs font-mono text-amber-100 hover:text-white transition-colors drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)] cursor-pointer"
                   >
-                    <span className="text-[#f0c980] font-semibold tabular-nums">v{activeVersion}</span>
-                    <span className="text-white/35">·</span>
-                    <span>Edição Especial de Natal</span>
-                    <ArrowRight className="w-3.5 h-3.5 text-[#f0c980]" />
+                    <Snowflake className="w-3.5 h-3.5 text-[#f5d28a]" />
+                    <span className="text-[#f5d28a] font-semibold tabular-nums">v{activeVersion}</span>
+                    <span className="text-white/50">·</span>
+                    <span>Edição Especial de Natal 2026</span>
+                    <ArrowRight className="w-3.5 h-3.5 text-[#f5d28a]" />
                   </button>
 
                   <h1
-                    className="font-display font-bold text-white tracking-tight text-balance leading-[1.08] drop-shadow-[0_4px_24px_rgba(0,0,0,0.65)]"
+                    className="font-display font-bold text-white tracking-tight text-balance leading-[1.08] drop-shadow-[0_4px_26px_rgba(0,0,0,0.85)]"
                     style={{ fontSize: 'clamp(2.25rem, 5vw, 3.85rem)' }}
                   >
-                    Boas festas — jogue Minecraft Java com amigos, mais leve e rápido
+                    Feliz Natal no TnTxk — jogue Minecraft Java com amigos
                   </h1>
 
                   <p className="text-sm sm:text-base text-slate-200/85 max-w-xl mx-auto leading-relaxed drop-shadow-[0_2px_12px_rgba(0,0,0,0.75)]">
@@ -916,7 +923,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                     alt="Estrada iluminada com postes e pinheiros nevados em voxels"
                     referrerPolicy="no-referrer"
                     onError={() => setCtaBgFailed(true)}
-                    className="pointer-events-none absolute inset-0 w-full h-full object-cover object-right opacity-55"
+                    className="pointer-events-none absolute inset-0 w-full h-full object-cover object-right opacity-85"
                   />
                 ) : (
                   <div
@@ -926,7 +933,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                 )}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#060b0a]/92 via-[#060b0a]/78 to-[#060b0a]/45"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#07110e]/88 via-[#07110e]/62 to-[#07110e]/28"
                 />
 
                 <div className="relative z-10 max-w-2xl space-y-2.5">

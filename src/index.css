@@ -182,14 +182,25 @@
     opacity: 0;
   }
   10% {
-    opacity: var(--flake-opacity, 0.65);
+    opacity: var(--flake-opacity, 0.72);
   }
   90% {
-    opacity: var(--flake-opacity, 0.65);
+    opacity: var(--flake-opacity, 0.72);
   }
   100% {
     transform: translate3d(var(--flake-drift, 18px), 108vh, 0);
     opacity: 0;
+  }
+}
+
+@keyframes tntxk-twinkle {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.85);
   }
 }
 
@@ -198,17 +209,37 @@
   top: 0;
   pointer-events: none;
   border-radius: 9999px;
-  background-color: #f8fafc;
+  background-color: #ffffff;
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.55);
   will-change: transform, opacity;
   animation-name: tntxk-snowfall;
   animation-timing-function: linear;
   animation-iteration-count: infinite;
 }
 
+.tntxk-bulb {
+  will-change: opacity, transform;
+  animation-name: tntxk-twinkle;
+  animation-duration: 2.6s;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.tntxk-christmas-bg {
+  background-color: #07110e;
+  background-image:
+    radial-gradient(ellipse 68% 48% at 18% 8%, rgba(22, 101, 52, 0.34), transparent 70%),
+    radial-gradient(ellipse 52% 44% at 86% 12%, rgba(185, 28, 28, 0.24), transparent 70%),
+    radial-gradient(ellipse 46% 38% at 52% 96%, rgba(217, 164, 65, 0.16), transparent 72%);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tntxk-snowflake {
     animation: none;
     display: none;
+  }
+  .tntxk-bulb {
+    animation: none;
   }
 }
 

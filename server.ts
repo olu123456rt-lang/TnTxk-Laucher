@@ -306,14 +306,14 @@ async function startServer() {
     }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     return res.json({
-      version: '2.3.18',
+      version: '2.3.19',
       releasedAt: '27/12/2026',
-      title: 'TnTxk Launcher v2.3.18 — Edição Especial de Natal no Site',
-      summary: 'Site oficial atualizado para o Natal com vila nevada em voxels, luzinhas sutis, neve animada com botão de pausa e paleta verde-pinheiro, carmesim e dourado.',
+      title: 'TnTxk Launcher v2.3.19 — Edição Especial de Natal',
+      summary: 'Site oficial (/download) e launcher principal (/) atualizados para o Natal com vila nevada em voxels em destaque, luzinhas piscando no topo, neve suave e remoção do card antigo de Halloween.',
       highlights: [
-        'Novo visual natalino em todas as abas do site /download.',
-        'Cenários nevados em estilo voxel no banner principal e na chamada final.',
-        'Neve suave caindo com opção de ligar ou desligar no rodapé.',
+        'Cenário nevado de Natal bem visível no banner principal e na chamada final do site.',
+        'Cordão de luzinhas natalinas corrigido (sem corte) com brilho suave no topo.',
+        'Launcher principal atualizado com clima de Natal e notícia Especial de Natal no lugar de Halloween.',
       ],
       history: [],
     });

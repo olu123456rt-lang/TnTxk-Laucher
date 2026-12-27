@@ -34,9 +34,9 @@ const NEWS_ITEMS = [
   },
   {
     id: 'n2',
-    title: 'Halloween nos Realms & Mapas',
-    date: 'EVENTO DA COMUNIDADE',
-    image: '/src/assets/images/news_realms_castle_1797535325297.jpg',
+    title: 'Natal nos Realms & Mapas',
+    date: 'EDIÇÃO DE NATAL',
+    image: '/src/assets/images/christmas_hero_bg_1798368075764.jpg',
     tab: 'mods' as const,
   },
   {

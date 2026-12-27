@@ -125,11 +125,11 @@ function getGreetingByHour(): string {
 const FEATURED_SHOWCASE = [
   {
     id: 'fabulously-optimized',
-    title: 'Fabulously Optimized',
-    summary: 'Gráficos com shaders, FPS alto e desempenho estável em qualquer PC.',
+    title: 'Especial de Natal · Fabulously Optimized',
+    summary: 'Gráficos com shaders na neve, FPS alto e desempenho estável em qualquer PC.',
     author: 'robotkoer',
     downloads: '20.2M',
-    image: '/src/assets/images/modpack_shaders_valley_1797535324203.jpg',
+    image: '/src/assets/images/christmas_hero_bg_1798368075764.jpg',
     kind: 'modpack' as const,
   },
   {
@@ -1718,12 +1718,54 @@ export default function App() {
 
   return (
     <div
-      className={`min-h-screen flex flex-col ${
-        settings.cosmicBg && !settings.performanceMode ? 'launcher-cosmic-bg' : 'bg-[var(--bg-canvas)]'
+      className={`min-h-screen flex flex-col relative overflow-x-clip ${
+        settings.cosmicBg && !settings.performanceMode ? 'tntxk-christmas-bg' : 'bg-[var(--bg-canvas)]'
       }`}
     >
+      {/* Subtle Christmas snowfall inside launcher when not in performance mode */}
+      {!settings.performanceMode && (
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[1] overflow-hidden">
+          {Array.from({ length: 24 }, (_, i) => (
+            <span
+              key={i}
+              className="tntxk-snowflake"
+              style={
+                {
+                  left: `${(i * 41 + 7) % 100}%`,
+                  width: `${2 + (i % 4)}px`,
+                  height: `${2 + (i % 4)}px`,
+                  animationDuration: `${11 + ((i * 5) % 10)}s`,
+                  animationDelay: `-${(i * 1.3) % 14}s`,
+                  '--flake-drift': `${(i % 2 === 0 ? 1 : -1) * (10 + ((i * 4) % 20))}px`,
+                  '--flake-opacity': `${0.32 + ((i % 4) * 0.1)}`,
+                } as React.CSSProperties
+              }
+            />
+          ))}
+        </div>
+      )}
+
       {/* Compact Top Bar matching SKlauncher 4.x screenshot header */}
-      <header className="h-11 px-3 sm:px-4 flex items-center justify-between gap-8 shrink-0 border-b border-[var(--border-hairline)]">
+      <header className="relative z-20 h-11 px-3 sm:px-4 flex items-center justify-between gap-8 shrink-0 border-b border-amber-200/15">
+        {/* Subtle unclipped fairy-light string under launcher header */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute left-0 right-0 -bottom-[7px] h-3 flex items-center justify-around px-3"
+        >
+          {Array.from({ length: 26 }, (_, idx) => (
+            <span
+              key={idx}
+              className={`tntxk-bulb w-1.5 h-2 rounded-b-full rounded-t-[2px] ${
+                idx % 3 === 0
+                  ? 'bg-[#f5d28a] shadow-[0_0_8px_1px_rgba(245,210,138,0.8)]'
+                  : idx % 3 === 1
+                    ? 'bg-[#ef4444] shadow-[0_0_8px_1px_rgba(239,68,68,0.8)]'
+                    : 'bg-[#22c55e] shadow-[0_0_8px_1px_rgba(34,197,94,0.75)]'
+              }`}
+              style={{ animationDelay: `${(idx * 0.31) % 2.6}s` }}
+            />
+          ))}
+        </div>
         {/* Zone 1: Brand wordmark */}
         <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
           <button
@@ -1892,7 +1934,7 @@ export default function App() {
       )}
 
       {/* Three-Column Island Workspace */}
-      <div className="flex-1 flex gap-3 p-2.5 sm:p-3 min-h-0">
+      <div className="relative z-10 flex-1 flex gap-3 p-2.5 sm:p-3 min-h-0">
         {/* Left Compact Icon Rail matching SKlauncher 4.x */}
         <aside
           className={`hidden lg:flex w-[66px] shrink-0 flex-col items-center justify-between py-3 px-2 relative z-30 ${islandClass}`}
@@ -2127,7 +2169,7 @@ export default function App() {
                     {getGreetingByHour()}, {activeAccount.username}
                   </h1>
                   <p className="text-xs sm:text-sm text-[var(--text-muted)] mt-0.5">
-                    TnTxk Launcher · Criador:{' '}
+                    TnTxk Launcher · Edição de Natal · Criador:{' '}
                     <span className="font-semibold text-[var(--text-primary)]">luigifgiko</span> ·{' '}
                     {activeAccount.type === 'microsoft' ? 'Conta Microsoft' : 'Modo Offline'}
                   </p>
