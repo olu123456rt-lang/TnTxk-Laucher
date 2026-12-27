@@ -1,14 +1,22 @@
 {
-  "version": "2.3.17",
-  "releasedAt": "24/12/2026",
-  "title": "Atualização v2.3.17 — Verificação Profunda do Kotlin & Auto-Reabertura",
-  "summary": "Valida o kotlin-reflect interno e SHA-1 do fabric-language-kotlin, limpa .fabric\\processedMods e .fabric\\remappedJars, evita repetição sem authlib em crash de mod, tenta reabrir automaticamente após reparar e destaca todas as linhas 'Caused by:'.",
+  "version": "2.3.18",
+  "releasedAt": "27/12/2026",
+  "title": "Atualização v2.3.18 — Edição Especial de Natal no Site",
+  "summary": "O site oficial (/download) ganhou visual especial de Natal com vila nevada em voxels, luzinhas sutis no topo, paleta verde-pinheiro/vermelho/dourado e neve suave caindo (com botão para ligar ou desligar).",
   "highlights": [
-    "Verificação interna de META-INF/jars/kotlin-reflect e SHA-1 oficial do Modrinth no fabric-language-kotlin.",
-    "Limpeza de .fabric\\processedMods e .fabric\\remappedJars + remoção de duplicatas e 1 reabertura automática.",
-    "Console passa a destacar todas as linhas 'Caused by:' e a causa raiz exata sem cortar no meio."
+    "Novo visual de Natal no site oficial com cenários nevados em estilo voxel.",
+    "Neve suave caindo com botão para ligar/desligar no rodapé e suporte a redução de movimento.",
+    "Todas as abas (Início, Baixar, Novidades, Roteiro, Servidores e Blog) atualizadas na paleta natalina."
   ],
   "history": [
+    {
+      "version": "2.3.18",
+      "releasedAt": "27/12/2026",
+      "notes": [
+        "Site oficial (/download) atualizado com edição especial de Natal: vila nevada em voxels, luzes suaves e paleta pinheiro/carmesim/dourado.",
+        "Efeito leve de neve caindo com botão Neve: Ligada/Desligada no rodapé."
+      ]
+    },
     {
       "version": "2.3.17",
       "releasedAt": "24/12/2026",

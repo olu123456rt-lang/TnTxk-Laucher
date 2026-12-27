@@ -306,14 +306,14 @@ async function startServer() {
     }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     return res.json({
-      version: '2.3.17',
-      releasedAt: '24/12/2026',
-      title: 'TnTxk Launcher v2.3.17 — Verificação Profunda do Kotlin & Auto-Reabertura',
-      summary: 'Validação interna de kotlin-reflect e SHA-1, limpeza de .fabric/processedMods e remappedJars, reabertura automática e exibição completa de Caused by:.',
+      version: '2.3.18',
+      releasedAt: '27/12/2026',
+      title: 'TnTxk Launcher v2.3.18 — Edição Especial de Natal no Site',
+      summary: 'Site oficial atualizado para o Natal com vila nevada em voxels, luzinhas sutis, neve animada com botão de pausa e paleta verde-pinheiro, carmesim e dourado.',
       highlights: [
-        'Validação interna de kotlin-reflect e SHA-1 no fabric-language-kotlin.',
-        'Limpeza de caches .fabric e 1 reabertura automática após reparo.',
-        'Resumo de erro com todas as linhas Caused by: e causa raiz.',
+        'Novo visual natalino em todas as abas do site /download.',
+        'Cenários nevados em estilo voxel no banner principal e na chamada final.',
+        'Neve suave caindo com opção de ligar ou desligar no rodapé.',
       ],
       history: [],
     });

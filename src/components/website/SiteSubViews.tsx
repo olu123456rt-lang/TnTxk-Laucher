@@ -53,13 +53,13 @@ export const WebsiteChangelogTab: React.FC<ChangelogTabProps> = ({
     <section className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12">
         <div className="lg:col-span-4 lg:sticky lg:top-24 self-start space-y-5">
-          <div className="text-xs font-mono uppercase tracking-widest text-[#a599ff]">
+          <div className="text-xs font-medium text-[#f0c980]">
             Registro de alterações
           </div>
           <h1 className="font-display text-3xl sm:text-4xl font-bold text-white tracking-tight text-balance">
             Novidades
           </h1>
-          <p className="text-sm text-slate-400 leading-relaxed">
+          <p className="text-sm text-slate-300/80 leading-relaxed">
             Acompanhe cada atualização lançada para o TnTxk Novo, TnTxk Clássico e este site oficial. Os dados são lidos em tempo real do servidor.
           </p>
 
@@ -85,8 +85,8 @@ export const WebsiteChangelogTab: React.FC<ChangelogTabProps> = ({
               <article key={`${entry.version}-${idx}`} className="relative">
                 <span
                   aria-hidden="true"
-                  className={`absolute -left-[29px] sm:-left-[37px] top-1.5 w-2.5 h-2.5 rounded-full border-2 border-[#07080d] ${
-                    idx === 0 ? 'bg-[#7c6cf0]' : 'bg-slate-600'
+                  className={`absolute -left-[29px] sm:-left-[37px] top-1.5 w-2.5 h-2.5 rounded-full border-2 border-[#060b0a] ${
+                    idx === 0 ? 'bg-[#dc2626]' : 'bg-slate-600'
                   }`}
                 />
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-3">
@@ -97,18 +97,18 @@ export const WebsiteChangelogTab: React.FC<ChangelogTabProps> = ({
                     {entry.releasedAt}
                   </span>
                   {idx === 0 && (
-                    <span className="text-xs font-medium text-[#a599ff]">· Versão atual</span>
+                    <span className="text-xs font-medium text-[#f0c980]">· Versão atual</span>
                   )}
                 </div>
 
-                <div className="p-5 sm:p-6 rounded-2xl bg-[#0e1018] border border-white/[0.08]">
+                <div className="p-5 sm:p-6 rounded-2xl bg-[#0c1412] border border-white/[0.08]">
                   <ul className="space-y-2.5">
                     {entry.notes.map((note, noteIdx) => (
                       <li
                         key={noteIdx}
                         className="flex items-start gap-2.5 text-sm text-slate-300 leading-relaxed"
                       >
-                        <Check className="w-4 h-4 text-[#7c6cf0] shrink-0 mt-0.5" />
+                        <Check className="w-4 h-4 text-[#f0c980] shrink-0 mt-0.5" />
                         <span>{note}</span>
                       </li>
                     ))}
@@ -148,13 +148,13 @@ export const WebsiteRoadmapTab: React.FC = () => {
   return (
     <section className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20 space-y-12">
       <div className="max-w-2xl space-y-3">
-        <div className="text-xs font-mono uppercase tracking-widest text-[#a599ff]">
+        <div className="text-xs font-medium text-[#f0c980]">
           Direção do projeto
         </div>
         <h1 className="font-display text-3xl sm:text-4xl font-bold text-white tracking-tight text-balance">
           Roteiro de desenvolvimento
         </h1>
-        <p className="text-sm sm:text-base text-slate-400 leading-relaxed">
+        <p className="text-sm sm:text-base text-slate-300/80 leading-relaxed">
           Transparência sobre o que já entregamos, o que está sendo construído agora e o que vem a seguir no TnTxk Launcher.
         </p>
       </div>
@@ -180,17 +180,17 @@ export const WebsiteRoadmapTab: React.FC = () => {
                 {items.map((item) => (
                   <article
                     key={item.id}
-                    className="p-6 rounded-2xl bg-[#0e1018] border border-white/[0.08] flex flex-col gap-3"
+                    className="p-6 rounded-2xl bg-[#0c1412] border border-white/[0.08] flex flex-col gap-3"
                   >
                     <div className="text-xs font-mono text-slate-400">{item.versionOrEta}</div>
                     <h3 className="font-display text-lg font-bold text-white leading-snug">
                       {item.title}
                     </h3>
-                    <p className="text-sm text-slate-400 leading-relaxed">{item.description}</p>
+                    <p className="text-sm text-slate-300/80 leading-relaxed">{item.description}</p>
                     <ul className="pt-2 space-y-1.5 border-t border-white/[0.06] mt-auto">
                       {item.highlights.map((h) => (
                         <li key={h} className="text-xs text-slate-300 flex items-start gap-2">
-                          <span className="text-[#a599ff] mt-0.5">·</span>
+                          <span className="text-[#f0c980] mt-0.5">·</span>
                           <span>{h}</span>
                         </li>
                       ))}
@@ -215,14 +215,14 @@ export const WebsiteServersTab: React.FC<WebsiteServersTabProps> = ({ onEnterLau
     <section className="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16 space-y-6">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-white/[0.08]">
         <div className="space-y-2 max-w-2xl">
-          <div className="text-xs font-mono uppercase tracking-widest text-[#a599ff] inline-flex items-center gap-1.5">
+          <div className="text-xs font-medium text-[#f0c980] inline-flex items-center gap-1.5">
             <Server className="w-3.5 h-3.5" />
             <span>Diretório ao vivo</span>
           </div>
           <h1 className="font-display text-3xl sm:text-4xl font-bold text-white tracking-tight">
             Servidores verificados
           </h1>
-          <p className="text-sm text-slate-400 leading-relaxed">
+          <p className="text-sm text-slate-300/80 leading-relaxed">
             Explore mais de 1.500 servidores reais com filtros por região, modo de jogo, versão e suporte a PC + Celular. Copie o IP ou abra o launcher para entrar.
           </p>
         </div>
@@ -231,7 +231,7 @@ export const WebsiteServersTab: React.FC<WebsiteServersTabProps> = ({ onEnterLau
           <button
             type="button"
             onClick={onEnterLauncher}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#7c6cf0] hover:bg-[#6d5ce8] text-white text-xs font-semibold whitespace-nowrap self-start md:self-auto transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#b91c1c] hover:bg-[#991b1b] text-white text-xs font-semibold whitespace-nowrap self-start md:self-auto transition-colors cursor-pointer"
           >
             <span>Abrir Launcher para entrar</span>
             <ArrowUpRight className="w-3.5 h-3.5" />
@@ -239,8 +239,8 @@ export const WebsiteServersTab: React.FC<WebsiteServersTabProps> = ({ onEnterLau
         )}
       </div>
 
-      {/* Scope dark CSS variables so GlobalServersExplorer inherits the obsidian palette cleanly */}
-      <div className="dark rounded-2xl bg-[#0b0d14] border border-white/[0.08] p-4 sm:p-6" data-accent="violet">
+      {/* Scope dark CSS variables so GlobalServersExplorer inherits the festive pine-dark palette cleanly */}
+      <div className="dark rounded-2xl bg-[#0a1210] border border-white/[0.08] p-4 sm:p-6" data-accent="red">
         <GlobalServersExplorer
           activeInstance={null}
           savedServers={[]}
@@ -275,14 +275,14 @@ export const WebsiteBlogTab: React.FC = () => {
     <section className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20 space-y-10">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
         <div className="space-y-2 max-w-2xl">
-          <div className="text-xs font-mono uppercase tracking-widest text-[#a599ff] inline-flex items-center gap-1.5">
+          <div className="text-xs font-medium text-[#f0c980] inline-flex items-center gap-1.5">
             <BookOpen className="w-3.5 h-3.5" />
             <span>Blog e guias</span>
           </div>
           <h1 className="font-display text-3xl sm:text-4xl font-bold text-white tracking-tight">
             Guias e notas de versão
           </h1>
-          <p className="text-sm sm:text-base text-slate-400 leading-relaxed">
+          <p className="text-sm sm:text-base text-slate-300/80 leading-relaxed">
             Tutoriais rápidos para Windows, Android e Java, além dos resumos das principais atualizações do TnTxk Launcher.
           </p>
         </div>
@@ -308,8 +308,8 @@ export const WebsiteBlogTab: React.FC = () => {
                 onClick={() => setCategory(tab.id)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   category === tab.id
-                    ? 'bg-[#7c6cf0] text-white'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-[#b91c1c] text-white'
+                    : 'text-slate-300 hover:text-white'
                 }`}
               >
                 {tab.label}
@@ -325,14 +325,14 @@ export const WebsiteBlogTab: React.FC = () => {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Buscar guia..."
               aria-label="Buscar artigo ou guia"
-              className="w-full pl-8 pr-3 py-2 rounded-xl bg-[#0e1018] border border-white/[0.09] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#7c6cf0]/60"
+              className="w-full pl-8 pr-3 py-2 rounded-xl bg-[#0c1412] border border-white/[0.09] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-200/40"
             />
           </div>
         </div>
       </div>
 
       {filteredPosts.length === 0 ? (
-        <div className="p-10 rounded-2xl bg-[#0e1018] border border-white/[0.08] text-center text-sm text-slate-400">
+        <div className="p-10 rounded-2xl bg-[#0c1412] border border-white/[0.08] text-center text-sm text-slate-400">
           Nenhum artigo encontrado para essa busca.
         </div>
       ) : (
@@ -340,10 +340,10 @@ export const WebsiteBlogTab: React.FC = () => {
           {filteredPosts.map((post) => (
             <article
               key={post.id}
-              className="group p-6 rounded-2xl bg-[#0e1018] hover:bg-[#121521] border border-white/[0.08] hover:border-white/[0.16] transition-colors flex flex-col gap-3"
+              className="group p-6 rounded-2xl bg-[#0c1412] hover:bg-[#111c19] border border-white/[0.08] hover:border-amber-200/20 transition-colors flex flex-col gap-3"
             >
               <div className="flex items-center gap-2 text-xs font-mono text-slate-400">
-                <span className={post.category === 'versoes' ? 'text-[#a599ff]' : 'text-sky-400'}>
+                <span className={post.category === 'versoes' ? 'text-[#f0c980]' : 'text-emerald-400'}>
                   {post.category === 'versoes' ? 'Versão' : 'Guia'}
                 </span>
                 <span>·</span>
@@ -356,7 +356,7 @@ export const WebsiteBlogTab: React.FC = () => {
                 )}
               </div>
 
-              <h2 className="font-display text-lg font-bold text-white leading-snug group-hover:text-[#cbc4ff] transition-colors">
+              <h2 className="font-display text-lg font-bold text-white leading-snug group-hover:text-[#f5dfb2] transition-colors">
                 {post.title}
               </h2>
 
@@ -370,7 +370,7 @@ export const WebsiteBlogTab: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setActivePost(post)}
-                  className="text-white hover:text-[#a599ff] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  className="text-white hover:text-[#f0c980] font-semibold inline-flex items-center gap-1 cursor-pointer"
                 >
                   Ler artigo
                   <ArrowUpRight className="w-3.5 h-3.5" />
@@ -391,13 +391,13 @@ export const WebsiteBlogTab: React.FC = () => {
           aria-labelledby="blog-modal-title"
         >
           <div
-            className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl bg-[#0e1018] border border-white/[0.12] p-6 sm:p-8 space-y-6"
+            className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl bg-[#0c1412] border border-amber-200/15 p-6 sm:p-8 space-y-6"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4">
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-slate-400">
-                  <span className={activePost.category === 'versoes' ? 'text-[#a599ff]' : 'text-sky-400'}>
+                  <span className={activePost.category === 'versoes' ? 'text-[#f0c980]' : 'text-emerald-400'}>
                     {activePost.category === 'versoes' ? 'Versão' : 'Guia'}
                   </span>
                   <span>·</span>
@@ -438,7 +438,7 @@ export const WebsiteBlogTab: React.FC = () => {
                     <ul className="space-y-2 pl-1">
                       {sec.bullets.map((b, bIdx) => (
                         <li key={bIdx} className="flex items-start gap-2.5 text-slate-200">
-                          <Check className="w-4 h-4 text-[#7c6cf0] shrink-0 mt-0.5" />
+                          <Check className="w-4 h-4 text-[#f0c980] shrink-0 mt-0.5" />
                           <span>{b}</span>
                         </li>
                       ))}

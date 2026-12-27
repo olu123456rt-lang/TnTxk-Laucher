@@ -47,8 +47,8 @@ export const LauncherPreviewFrame: React.FC<LauncherPreviewFrameProps> = ({
             onClick={() => setPreviewMode('modern')}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
               previewMode === 'modern'
-                ? 'bg-[#7c6cf0] text-white'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-[#b91c1c] text-white'
+                : 'text-slate-300 hover:text-white'
             }`}
           >
             TnTxk Novo (Moderno)
@@ -60,21 +60,21 @@ export const LauncherPreviewFrame: React.FC<LauncherPreviewFrameProps> = ({
             onClick={() => setPreviewMode('classic')}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
               previewMode === 'classic'
-                ? 'bg-[#2563eb] text-white'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-[#166534] text-white'
+                : 'text-slate-300 hover:text-white'
             }`}
           >
             TnTxk Clássico (Leve)
           </button>
         </div>
 
-        <div className="text-xs text-slate-400 flex items-center gap-3">
+        <div className="text-xs text-slate-300 flex items-center gap-3">
           <span>Prévia da interface v{version}</span>
           {previewMode === 'modern' && onOpenModern && (
             <button
               type="button"
               onClick={onOpenModern}
-              className="text-[#a599ff] hover:text-white font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
+              className="text-[#f0c980] hover:text-white font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
             >
               Abrir Novo
               <ChevronRight className="w-3.5 h-3.5" />
@@ -84,7 +84,7 @@ export const LauncherPreviewFrame: React.FC<LauncherPreviewFrameProps> = ({
             <button
               type="button"
               onClick={onOpenClassic}
-              className="text-sky-400 hover:text-white font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
+              className="text-emerald-300 hover:text-white font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
             >
               Abrir Clássico
               <ChevronRight className="w-3.5 h-3.5" />
@@ -94,30 +94,30 @@ export const LauncherPreviewFrame: React.FC<LauncherPreviewFrameProps> = ({
       </div>
 
       {/* Framed Mockup Window */}
-      <div className="relative rounded-2xl border border-white/[0.1] bg-[#0b0d14] overflow-hidden shadow-[0_24px_80px_-24px_rgba(0,0,0,0.9)]">
+      <div className="relative rounded-2xl border border-amber-200/15 bg-[#0a1210] overflow-hidden shadow-[0_24px_80px_-24px_rgba(0,0,0,0.92)]">
         {/* Subtle window chrome */}
-        <div className="h-9 px-4 border-b border-white/[0.08] bg-[#0e1018] flex items-center justify-between gap-4">
+        <div className="h-9 px-4 border-b border-white/[0.08] bg-[#0e1715] flex items-center justify-between gap-4">
           <div className="flex items-center gap-2 min-w-0">
             <TnTxkLogo size={16} roundedClass="rounded" />
             <span className="text-[11px] font-medium text-slate-300 truncate">
               {previewMode === 'modern'
-                ? `TnTxk Launcher v${version} · Moderno`
+                ? `TnTxk Launcher v${version} · Edição de Natal`
                 : `TnTxk Clássico v${version} · Leve`}
             </span>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="w-2.5 h-2.5 rounded-full bg-white/10" />
-            <span className="w-2.5 h-2.5 rounded-full bg-white/10" />
-            <span className="w-2.5 h-2.5 rounded-full bg-white/10" />
+            <span className="w-2.5 h-2.5 rounded-full bg-red-500/45" />
+            <span className="w-2.5 h-2.5 rounded-full bg-amber-300/45" />
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/45" />
           </div>
         </div>
 
         {previewMode === 'modern' ? (
-          <div className="grid grid-cols-[52px_1fr] md:grid-cols-[56px_1fr_210px] min-h-[340px] sm:min-h-[380px] bg-[#0a0b11]">
+          <div className="grid grid-cols-[52px_1fr] md:grid-cols-[56px_1fr_210px] min-h-[340px] sm:min-h-[380px] bg-[#080f0e]">
             {/* Left Icon Rail */}
-            <div className="border-r border-white/[0.07] bg-[#0d0f17] py-4 flex flex-col items-center justify-between">
+            <div className="border-r border-white/[0.07] bg-[#0b1311] py-4 flex flex-col items-center justify-between">
               <div className="flex flex-col items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-[#7c6cf0]/20 border border-[#7c6cf0]/45 flex items-center justify-center text-[#b7adff]">
+                <div className="w-8 h-8 rounded-lg bg-[#b91c1c]/25 border border-[#dc2626]/50 flex items-center justify-center text-[#f0c980]">
                   <Compass className="w-4 h-4" />
                 </div>
                 <div className="w-8 h-8 rounded-lg text-slate-400 flex items-center justify-center">
@@ -148,27 +148,27 @@ export const LauncherPreviewFrame: React.FC<LauncherPreviewFrameProps> = ({
                   <span className="hidden sm:inline">Servidores</span>
                   <span className="hidden sm:inline">Skins</span>
                 </div>
-                <span className="text-[11px] font-mono text-slate-500">Criador: luigifgiko</span>
+                <span className="text-[11px] font-mono text-slate-400">Criador: luigifgiko</span>
               </div>
 
-              <div className="rounded-xl border border-white/[0.08] bg-gradient-to-br from-[#161829] via-[#121420] to-[#0f1019] p-5 flex flex-col justify-between gap-5">
+              <div className="rounded-xl border border-amber-200/15 bg-gradient-to-br from-[#191614] via-[#101916] to-[#0b1311] p-5 flex flex-col justify-between gap-5">
                 <div className="space-y-2">
-                  <div className="text-[11px] font-mono text-[#a599ff]">
+                  <div className="text-[11px] font-mono text-[#f0c980]">
                     Instância ativa · Fabric 1.21.11
                   </div>
                   <div className="font-display text-xl sm:text-2xl font-bold text-white tracking-tight">
-                    Survival com Amigos
+                    Survival de Natal com Amigos
                   </div>
-                  <p className="text-xs text-slate-400 max-w-md leading-relaxed">
-                    Java 21 verificado automaticamente · Sodium, Lithium e e4mc prontos para jogar em LAN ou servidor.
+                  <p className="text-xs text-slate-300/80 max-w-md leading-relaxed">
+                    Java automático · Sodium, Lithium e e4mc prontos para jogar na neve em LAN ou servidor.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <div className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#7c6cf0] text-white text-xs font-bold">
+                  <div className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#b91c1c] text-white text-xs font-bold">
                     <Play className="w-3.5 h-3.5 fill-current" />
                     Jogar agora
                   </div>
-                  <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/[0.05] border border-white/[0.08] text-slate-300 text-xs font-medium">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/[0.05] border border-white/[0.08] text-slate-200 text-xs font-medium">
                     <FolderOpen className="w-3.5 h-3.5" />
                     Pasta da instância
                   </div>
@@ -177,7 +177,7 @@ export const LauncherPreviewFrame: React.FC<LauncherPreviewFrameProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.07] flex items-start gap-3">
-                  <Layers className="w-4 h-4 text-[#a599ff] shrink-0 mt-0.5" />
+                  <Layers className="w-4 h-4 text-[#f0c980] shrink-0 mt-0.5" />
                   <div>
                     <div className="text-xs font-semibold text-white">Modpacks Modrinth</div>
                     <div className="text-[11px] text-slate-400 mt-0.5">
@@ -186,7 +186,7 @@ export const LauncherPreviewFrame: React.FC<LauncherPreviewFrameProps> = ({
                   </div>
                 </div>
                 <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/[0.07] flex items-start gap-3">
-                  <Blocks className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+                  <Blocks className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                   <div>
                     <div className="text-xs font-semibold text-white">1.502 Servidores</div>
                     <div className="text-[11px] text-slate-400 mt-0.5">
@@ -198,7 +198,7 @@ export const LauncherPreviewFrame: React.FC<LauncherPreviewFrameProps> = ({
             </div>
 
             {/* Right Quick Column */}
-            <div className="hidden md:flex flex-col gap-3 p-4 border-l border-white/[0.07] bg-[#0d0f17]">
+            <div className="hidden md:flex flex-col gap-3 p-4 border-l border-white/[0.07] bg-[#0b1311]">
               <div className="text-[11px] font-semibold text-slate-300">Instalações recentes</div>
               {[
                 { name: 'Survival 1.21.11', meta: 'Fabric · Java 21', active: true },
@@ -209,7 +209,7 @@ export const LauncherPreviewFrame: React.FC<LauncherPreviewFrameProps> = ({
                   key={inst.name}
                   className={`p-3 rounded-lg border ${
                     inst.active
-                      ? 'bg-[#7c6cf0]/15 border-[#7c6cf0]/40'
+                      ? 'bg-[#b91c1c]/18 border-[#dc2626]/40'
                       : 'bg-white/[0.02] border-white/[0.06]'
                   }`}
                 >

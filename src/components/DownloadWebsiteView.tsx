@@ -20,6 +20,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Smartphone,
+  Snowflake,
   Sparkles,
   Terminal,
   UserCheck,
@@ -57,6 +58,19 @@ interface DownloadWebsiteViewProps {
   onTriggerPwaInstall: () => void;
   onOpenIOSGuide: () => void;
 }
+
+const CHRISTMAS_HERO_BG = '/src/assets/images/christmas_hero_bg_1798368075764.jpg';
+const CHRISTMAS_CTA_BG = '/src/assets/images/christmas_cta_bg_1798368076444.jpg';
+
+const SNOWFLAKES = Array.from({ length: 28 }, (_, i) => ({
+  id: i,
+  left: ((i * 37 + 11) % 100),
+  size: 2 + (i % 4),
+  duration: 10 + ((i * 7) % 12),
+  delay: -((i * 1.9) % 16),
+  drift: ((i % 2 === 0 ? 1 : -1) * (12 + ((i * 5) % 24))),
+  opacity: 0.25 + ((i % 5) * 0.1),
+}));
 
 const NAV_ITEMS: { id: SiteTab; label: string }[] = [
   { id: 'inicio', label: 'Início' },
@@ -159,12 +173,15 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
   const [copiedShareLink, setCopiedShareLink] = useState(false);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const [showAdvancedConnector, setShowAdvancedConnector] = useState(false);
+  const [snowEnabled, setSnowEnabled] = useState(true);
+  const [heroBgFailed, setHeroBgFailed] = useState(false);
+  const [ctaBgFailed, setCtaBgFailed] = useState(false);
 
   const [latestRelease, setLatestRelease] = useState<AppVersionInfo>({
     version: CURRENT_APP_VERSION,
-    releasedAt: '21/12/2026',
+    releasedAt: '27/12/2026',
     title: `Atualização v${CURRENT_APP_VERSION}`,
-    summary: 'Site oficial reformulado com abas completas, diretório de servidores e instaladores para TnTxk Novo e Clássico.',
+    summary: 'Edição Especial de Natal no site oficial com cenário nevado em voxels, neve suave e duas edições do TnTxk Launcher.',
     highlights: [],
     history: [],
   });
@@ -404,19 +421,42 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
   const roadmapPreview = ROADMAP_ITEMS.slice(0, 5);
 
   return (
-    <div className="min-h-screen bg-[#06070c] text-[#f4f4f8] flex flex-col selection:bg-[#7c6cf0]/40 selection:text-white relative overflow-x-clip">
-      {/* Subtle Cosmic Backdrop Glows */}
+    <div className="min-h-screen bg-[#060b0a] text-[#f4f6f5] flex flex-col selection:bg-[#b91c1c]/45 selection:text-white relative overflow-x-clip">
+      {/* Subtle Winter Pine & Lantern Ambient Glows */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0"
         style={{
           backgroundImage:
-            'radial-gradient(ellipse 65% 45% at 50% -10%, rgba(124, 108, 240, 0.2), transparent 70%), radial-gradient(ellipse 40% 35% at 15% 20%, rgba(37, 99, 235, 0.12), transparent 70%), radial-gradient(ellipse 35% 30% at 88% 35%, rgba(124, 108, 240, 0.1), transparent 70%)',
+            'radial-gradient(ellipse 65% 42% at 50% -10%, rgba(22, 101, 52, 0.24), transparent 70%), radial-gradient(ellipse 40% 35% at 12% 24%, rgba(185, 28, 28, 0.14), transparent 70%), radial-gradient(ellipse 38% 32% at 88% 34%, rgba(217, 164, 65, 0.12), transparent 70%)',
         }}
       />
 
+      {/* Delicate Falling Snow (Compositor-Only + Reduced Motion Safe) */}
+      {snowEnabled && (
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[5] overflow-hidden">
+          {SNOWFLAKES.map((flake) => (
+            <span
+              key={flake.id}
+              className="tntxk-snowflake"
+              style={
+                {
+                  left: `${flake.left}%`,
+                  width: `${flake.size}px`,
+                  height: `${flake.size}px`,
+                  animationDuration: `${flake.duration}s`,
+                  animationDelay: `${flake.delay}s`,
+                  '--flake-drift': `${flake.drift}px`,
+                  '--flake-opacity': `${flake.opacity}`,
+                } as React.CSSProperties
+              }
+            />
+          ))}
+        </div>
+      )}
+
       {/* Sticky Single-Row Header */}
-      <header className="sticky top-0 z-40 h-16 border-b border-white/[0.08] bg-[#06070c]/85 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 h-16 border-b border-amber-200/15 bg-[#060b0a]/88 backdrop-blur-xl">
         <div className="max-w-6xl h-full mx-auto px-4 sm:px-6 flex items-center justify-between gap-4">
           <button
             type="button"
@@ -440,8 +480,8 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                   onClick={() => navigateTab(item.id)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                     isActive
-                      ? 'bg-white/[0.09] text-white'
-                      : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
+                      ? 'bg-white/[0.1] text-white'
+                      : 'text-slate-300/80 hover:text-white hover:bg-white/[0.05]'
                   }`}
                 >
                   {item.label}
@@ -464,7 +504,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
             <button
               type="button"
               onClick={() => navigateTab('baixar')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#7c6cf0] hover:bg-[#6d5ce8] text-white text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#b91c1c] hover:bg-[#991b1b] text-white text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Baixar</span>
@@ -481,9 +521,28 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
           </div>
         </div>
 
+        {/* Subtle Festive Fairy-Light Hairline */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute left-0 right-0 -bottom-[2px] h-[3px] flex items-center justify-around overflow-hidden opacity-75"
+        >
+          {Array.from({ length: 24 }, (_, idx) => (
+            <span
+              key={idx}
+              className={`w-1.5 h-1.5 rounded-full ${
+                idx % 3 === 0
+                  ? 'bg-[#f0c980] shadow-[0_0_6px_rgba(240,201,128,0.7)]'
+                  : idx % 3 === 1
+                    ? 'bg-[#ef4444] shadow-[0_0_6px_rgba(239,68,68,0.65)]'
+                    : 'bg-[#22c55e] shadow-[0_0_6px_rgba(34,197,94,0.6)]'
+              }`}
+            />
+          ))}
+        </div>
+
         {/* Mobile Dropdown Navigation */}
         {mobileMenuOpen && (
-          <div className="lg:hidden border-b border-white/[0.08] bg-[#0b0d14] px-4 py-3 space-y-1">
+          <div className="lg:hidden border-b border-white/[0.08] bg-[#0a1210] px-4 py-3 space-y-1">
             {NAV_ITEMS.map((item) => (
               <button
                 key={item.id}
@@ -491,7 +550,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                 onClick={() => navigateTab(item.id)}
                 className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
                   activeTab === item.id
-                    ? 'bg-[#7c6cf0]/20 text-white'
+                    ? 'bg-[#b91c1c]/25 text-white'
                     : 'text-slate-300 hover:bg-white/[0.05]'
                 }`}
               >
@@ -525,10 +584,10 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
       {/* Auto-Update & Download Notification Banners */}
       <div className="relative z-20">
         {siteUpdateAvailable && (
-          <div className="border-b border-[#7c6cf0]/35 bg-[#121126]">
+          <div className="border-b border-amber-200/25 bg-[#1a1210]">
             <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-start gap-2.5 text-xs sm:text-sm text-indigo-100">
-                <Sparkles className="w-4 h-4 text-[#a599ff] shrink-0 mt-0.5" />
+              <div className="flex items-start gap-2.5 text-xs sm:text-sm text-amber-100">
+                <Sparkles className="w-4 h-4 text-[#f0c980] shrink-0 mt-0.5" />
                 <span>
                   Nova versão <strong>v{activeVersion}</strong> disponível. Atualize o site antes de baixar para pegar o instalador mais recente.
                 </span>
@@ -537,7 +596,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                 type="button"
                 onClick={() => void handleForceRefreshSite(activeVersion)}
                 disabled={updatingSite}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#7c6cf0] hover:bg-[#6d5ce8] text-white text-xs font-semibold whitespace-nowrap disabled:opacity-60 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#b91c1c] hover:bg-[#991b1b] text-white text-xs font-semibold whitespace-nowrap disabled:opacity-60 cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${updatingSite ? 'animate-spin' : ''}`} />
                 <span>{updatingSite ? 'Atualizando...' : 'Atualizar site agora'}</span>
@@ -591,79 +650,100 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
       <main className="relative z-10 flex-1">
         {activeTab === 'inicio' && (
           <>
-            {/* Cosmic Hero Section */}
-            <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-14 sm:pt-20 pb-14 sm:pb-20">
-              <div className="max-w-3xl mx-auto text-center space-y-6">
-                <button
-                  type="button"
-                  onClick={() => navigateTab('novidades')}
-                  className="inline-flex items-center gap-2 text-xs font-mono text-slate-300 hover:text-white transition-colors cursor-pointer"
-                >
-                  <span className="text-[#a599ff] font-semibold tabular-nums">v{activeVersion}</span>
-                  <span className="text-slate-600">·</span>
-                  <span>Novo site + TnTxk Clássico disponíveis</span>
-                  <ArrowRight className="w-3.5 h-3.5 text-[#a599ff]" />
-                </button>
+            {/* Christmas Voxel Village Hero Section */}
+            <section className="relative overflow-hidden border-b border-white/[0.06]">
+              {!heroBgFailed ? (
+                <img
+                  src={CHRISTMAS_HERO_BG}
+                  alt="Vila nevada em estilo voxel com árvore de Natal iluminada"
+                  referrerPolicy="no-referrer"
+                  onError={() => setHeroBgFailed(true)}
+                  className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center opacity-55"
+                />
+              ) : (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#0f241e] via-[#091210] to-[#1a0d0e]"
+                />
+              )}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#060b0a]/72 via-[#060b0a]/62 to-[#060b0a]"
+              />
 
-                <h1
-                  className="font-display font-bold text-white tracking-tight text-balance leading-[1.08]"
-                  style={{ fontSize: 'clamp(2.25rem, 5vw, 3.85rem)' }}
-                >
-                  Jogue Minecraft Java do seu jeito — mais rápido, mais limpo
-                </h1>
-
-                <p className="text-sm sm:text-base text-slate-400 max-w-xl mx-auto leading-relaxed">
-                  Um launcher em português criado por <span className="text-slate-200 font-medium">luigifgiko</span>, com suporte a contas Offline e Microsoft, modpacks em 1 clique e duas edições oficiais: Novo e Clássico.
-                </p>
-
-                <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-14 sm:pt-20 pb-14 sm:pb-20">
+                <div className="max-w-3xl mx-auto text-center space-y-6">
                   <button
                     type="button"
-                    onClick={() => navigateTab('baixar')}
-                    className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#7c6cf0] hover:bg-[#6d5ce8] text-white text-sm font-semibold transition-colors cursor-pointer"
+                    onClick={() => navigateTab('novidades')}
+                    className="inline-flex items-center gap-2 text-xs font-mono text-amber-100/90 hover:text-white transition-colors cursor-pointer"
                   >
-                    <Download className="w-4 h-4" />
-                    <span>Baixar agora</span>
+                    <span className="text-[#f0c980] font-semibold tabular-nums">v{activeVersion}</span>
+                    <span className="text-white/35">·</span>
+                    <span>Edição Especial de Natal</span>
+                    <ArrowRight className="w-3.5 h-3.5 text-[#f0c980]" />
                   </button>
-                  {onEnterClassic ? (
+
+                  <h1
+                    className="font-display font-bold text-white tracking-tight text-balance leading-[1.08] drop-shadow-[0_4px_24px_rgba(0,0,0,0.65)]"
+                    style={{ fontSize: 'clamp(2.25rem, 5vw, 3.85rem)' }}
+                  >
+                    Boas festas — jogue Minecraft Java com amigos, mais leve e rápido
+                  </h1>
+
+                  <p className="text-sm sm:text-base text-slate-200/85 max-w-xl mx-auto leading-relaxed drop-shadow-[0_2px_12px_rgba(0,0,0,0.75)]">
+                    Um launcher em português criado por <span className="text-white font-medium">luigifgiko</span>, com suporte a contas Offline e Microsoft, modpacks em 1 clique e duas edições oficiais: Novo e Clássico.
+                  </p>
+
+                  <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                     <button
                       type="button"
-                      onClick={onEnterClassic}
-                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] text-white text-sm font-semibold transition-colors cursor-pointer"
+                      onClick={() => navigateTab('baixar')}
+                      className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#b91c1c] hover:bg-[#991b1b] text-white text-sm font-semibold transition-colors shadow-[0_8px_28px_-8px_rgba(185,28,28,0.65)] cursor-pointer"
                     >
-                      <span>Abrir edição Clássica</span>
-                      <ArrowUpRight className="w-4 h-4 text-slate-400" />
+                      <Download className="w-4 h-4" />
+                      <span>Baixar agora</span>
                     </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => navigateTab('servidores')}
-                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] text-white text-sm font-semibold transition-colors cursor-pointer"
-                    >
-                      <span>Explorar servidores</span>
-                    </button>
-                  )}
+                    {onEnterClassic ? (
+                      <button
+                        type="button"
+                        onClick={onEnterClassic}
+                        className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#0c1412]/85 hover:bg-[#14221e] border border-amber-200/20 text-white text-sm font-semibold backdrop-blur-sm transition-colors cursor-pointer"
+                      >
+                        <span>Abrir edição Clássica</span>
+                        <ArrowUpRight className="w-4 h-4 text-[#f0c980]" />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => navigateTab('servidores')}
+                        className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#0c1412]/85 hover:bg-[#14221e] border border-amber-200/20 text-white text-sm font-semibold backdrop-blur-sm transition-colors cursor-pointer"
+                      >
+                        <span>Explorar servidores</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="text-xs text-slate-300/80 pt-1">
+                    Windows, Android, Linux e macOS · Feliz Natal!
+                  </div>
                 </div>
 
-                <div className="text-xs text-slate-500 pt-1">
-                  Windows, Android, Linux e macOS · Sem anúncios invasivos
+                {/* Interactive Dual-Edition Preview Frame */}
+                <div className="mt-12 sm:mt-16 max-w-5xl mx-auto">
+                  <LauncherPreviewFrame
+                    version={activeVersion}
+                    onOpenModern={onEnterLauncher}
+                    onOpenClassic={onEnterClassic}
+                  />
                 </div>
-              </div>
-
-              {/* Interactive Dual-Edition Preview Frame */}
-              <div className="mt-12 sm:mt-16 max-w-5xl mx-auto">
-                <LauncherPreviewFrame
-                  version={activeVersion}
-                  onOpenModern={onEnterLauncher}
-                  onOpenClassic={onEnterClassic}
-                />
               </div>
             </section>
 
             {/* Asymmetric Feature Bento */}
-            <section className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20 border-t border-white/[0.06]">
+            <section className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20">
               <div className="max-w-2xl space-y-3 mb-10">
-                <div className="text-xs font-mono uppercase tracking-widest text-[#a599ff]">
+                <div className="text-xs font-medium text-[#f0c980]">
                   Por dentro do launcher
                 </div>
                 <h2 className="font-display text-2xl sm:text-4xl font-bold text-white tracking-tight text-balance">
@@ -673,7 +753,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
 
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
                 {/* Wide Marquee Card: Modloaders */}
-                <div className="lg:col-span-7 p-6 sm:p-8 rounded-2xl bg-[#0e1018] border border-white/[0.08] flex flex-col justify-between gap-6">
+                <div className="lg:col-span-7 p-6 sm:p-8 rounded-2xl bg-[#0c1412] border border-white/[0.08] flex flex-col justify-between gap-6">
                   <div className="space-y-2.5">
                     <h3 className="font-display text-xl sm:text-2xl font-bold text-white">
                       Modloaders embutidos
@@ -700,8 +780,8 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                             onClick={() => setSelectedLoaderId(loader.id)}
                             className={`px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                               selected
-                                ? 'bg-[#7c6cf0]/20 border-[#7c6cf0]/55 text-white'
-                                : 'bg-white/[0.03] border-white/[0.08] text-slate-400 hover:text-white'
+                                ? 'bg-[#b91c1c]/25 border-[#dc2626]/55 text-white'
+                                : 'bg-white/[0.03] border-white/[0.08] text-slate-300 hover:text-white'
                             }`}
                           >
                             {loader.name}
@@ -710,14 +790,14 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                       })}
                     </div>
 
-                    <div className="p-4 rounded-xl bg-[#090b12] border border-white/[0.07] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="p-4 rounded-xl bg-[#070d0c] border border-white/[0.07] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="space-y-1">
                         <div className="text-sm font-semibold text-white">{activeLoader.name}</div>
                         <div className="text-xs text-slate-400 leading-relaxed">
                           {activeLoader.detail}
                         </div>
                       </div>
-                      <span className="font-mono text-xs text-[#a599ff] shrink-0 tabular-nums">
+                      <span className="font-mono text-xs text-[#f0c980] shrink-0 tabular-nums">
                         {activeLoader.sampleVer}
                       </span>
                     </div>
@@ -726,8 +806,8 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
 
                 {/* Stacked Companion Cards */}
                 <div className="lg:col-span-5 grid grid-cols-1 gap-5">
-                  <div className="p-6 rounded-2xl bg-[#0e1018] border border-white/[0.08] space-y-2.5">
-                    <Package className="w-5 h-5 text-sky-400" />
+                  <div className="p-6 rounded-2xl bg-[#0c1412] border border-white/[0.08] space-y-2.5">
+                    <Package className="w-5 h-5 text-[#f0c980]" />
                     <h3 className="font-display text-lg font-bold text-white">
                       Modpacks em 1 clique
                     </h3>
@@ -736,13 +816,13 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                     </p>
                   </div>
 
-                  <div className="p-6 rounded-2xl bg-[#0e1018] border border-white/[0.08] space-y-2.5">
+                  <div className="p-6 rounded-2xl bg-[#0c1412] border border-white/[0.08] space-y-2.5">
                     <Cpu className="w-5 h-5 text-emerald-400" />
                     <h3 className="font-display text-lg font-bold text-white">
                       Java automático com reparo
                     </h3>
                     <p className="text-sm text-slate-400 leading-relaxed">
-                      Verifica automaticamente o Java certo (8, 17 ou 21) e repara arquivos corrompidos como <span className="font-mono text-slate-200">lib\jvm.cfg</span> antes de abrir o jogo.
+                      Verifica automaticamente o Java certo (8, 17, 21 ou 25) e repara arquivos corrompidos como <span className="font-mono text-slate-200">lib\jvm.cfg</span> antes de abrir o jogo.
                     </p>
                   </div>
                 </div>
@@ -752,7 +832,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
             {/* 8-Feature Grid */}
             <section className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20 border-t border-white/[0.06]">
               <div className="max-w-2xl space-y-3 mb-10">
-                <div className="text-xs font-mono uppercase tracking-widest text-[#a599ff]">
+                <div className="text-xs font-medium text-[#f0c980]">
                   Recursos completos
                 </div>
                 <h2 className="font-display text-2xl sm:text-4xl font-bold text-white tracking-tight text-balance">
@@ -766,9 +846,9 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                   return (
                     <div
                       key={feat.id}
-                      className="p-5 rounded-2xl bg-[#0e1018] border border-white/[0.07] space-y-3"
+                      className="p-5 rounded-2xl bg-[#0c1412] border border-white/[0.07] space-y-3"
                     >
-                      <div className="w-9 h-9 rounded-lg bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-[#b7adff]">
+                      <div className="w-9 h-9 rounded-lg bg-white/[0.05] border border-amber-200/15 flex items-center justify-center text-[#f0c980]">
                         <Icon className="w-4 h-4" />
                       </div>
                       <h3 className="font-display text-base font-bold text-white">{feat.title}</h3>
@@ -783,7 +863,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
             <section className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20 border-t border-white/[0.06]">
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
                 <div className="space-y-2 max-w-xl">
-                  <div className="text-xs font-mono uppercase tracking-widest text-[#a599ff]">
+                  <div className="text-xs font-medium text-[#f0c980]">
                     Evolução contínua
                   </div>
                   <h2 className="font-display text-2xl sm:text-4xl font-bold text-white tracking-tight">
@@ -793,7 +873,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                 <button
                   type="button"
                   onClick={() => navigateTab('roteiro')}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#a599ff] hover:text-white self-start sm:self-auto whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#f0c980] hover:text-white self-start sm:self-auto whitespace-nowrap cursor-pointer"
                 >
                   <span>Ver roteiro completo</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -805,12 +885,12 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                   <div key={item.id} className="relative">
                     <span
                       aria-hidden="true"
-                      className={`absolute -left-[29px] top-1.5 w-2.5 h-2.5 rounded-full border-2 border-[#06070c] ${
+                      className={`absolute -left-[29px] top-1.5 w-2.5 h-2.5 rounded-full border-2 border-[#060b0a] ${
                         item.status === 'lancado'
                           ? 'bg-emerald-400'
                           : item.status === 'andamento'
-                            ? 'bg-sky-400'
-                            : 'bg-amber-400'
+                            ? 'bg-[#dc2626]'
+                            : 'bg-[#f0c980]'
                       }`}
                     />
                     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -827,30 +907,49 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
               </div>
             </section>
 
-            {/* 3-Platform Ready CTA */}
+            {/* 3-Platform Ready Christmas CTA */}
             <section className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20 border-t border-white/[0.06]">
-              <div className="p-7 sm:p-10 rounded-3xl bg-gradient-to-br from-[#121324] via-[#0d0f18] to-[#0a0c13] border border-white/[0.1] space-y-8">
-                <div className="max-w-2xl space-y-2.5">
+              <div className="relative overflow-hidden p-7 sm:p-10 rounded-3xl border border-amber-200/20 space-y-8 bg-[#0c1412]">
+                {!ctaBgFailed ? (
+                  <img
+                    src={CHRISTMAS_CTA_BG}
+                    alt="Estrada iluminada com postes e pinheiros nevados em voxels"
+                    referrerPolicy="no-referrer"
+                    onError={() => setCtaBgFailed(true)}
+                    className="pointer-events-none absolute inset-0 w-full h-full object-cover object-right opacity-55"
+                  />
+                ) : (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#122620] via-[#0c1412] to-[#1f1010]"
+                  />
+                )}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#060b0a]/92 via-[#060b0a]/78 to-[#060b0a]/45"
+                />
+
+                <div className="relative z-10 max-w-2xl space-y-2.5">
                   <h2 className="font-display text-2xl sm:text-4xl font-bold text-white tracking-tight text-balance">
-                    Pronto para montar sua configuração?
+                    Pronto para jogar neste Natal?
                   </h2>
-                  <p className="text-sm text-slate-400 leading-relaxed">
+                  <p className="text-sm text-slate-200/85 leading-relaxed">
                     Baixe o TnTxk Launcher v{activeVersion} para sua plataforma. No Windows, você pode instalar o Novo, o Clássico ou os dois juntos.
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="relative z-10 grid grid-cols-1 md:grid-cols-3 gap-4">
                   <button
                     type="button"
                     onClick={() => {
                       setPlatformTab('windows');
                       navigateTab('baixar');
                     }}
-                    className="p-5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.07] border border-white/[0.09] text-left space-y-2 transition-colors cursor-pointer"
+                    className="p-5 rounded-2xl bg-[#0a1210]/80 hover:bg-[#101c19]/92 border border-amber-200/15 backdrop-blur-sm text-left space-y-2 transition-colors cursor-pointer"
                   >
-                    <Monitor className="w-5 h-5 text-[#a599ff]" />
+                    <Monitor className="w-5 h-5 text-[#f0c980]" />
                     <div className="font-display text-base font-bold text-white">Windows</div>
-                    <div className="text-xs text-slate-400 leading-relaxed">
+                    <div className="text-xs text-slate-300 leading-relaxed">
                       Instaladores .bat para TnTxk Novo e TnTxk Clássico.
                     </div>
                   </button>
@@ -861,11 +960,11 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                       setPlatformTab('android');
                       navigateTab('baixar');
                     }}
-                    className="p-5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.07] border border-white/[0.09] text-left space-y-2 transition-colors cursor-pointer"
+                    className="p-5 rounded-2xl bg-[#0a1210]/80 hover:bg-[#101c19]/92 border border-amber-200/15 backdrop-blur-sm text-left space-y-2 transition-colors cursor-pointer"
                   >
                     <Smartphone className="w-5 h-5 text-emerald-400" />
                     <div className="font-display text-base font-bold text-white">Android (Celular)</div>
-                    <div className="text-xs text-slate-400 leading-relaxed">
+                    <div className="text-xs text-slate-300 leading-relaxed">
                       Atalho na tela inicial e pacote .mrpack para Zalith / Pojav.
                     </div>
                   </button>
@@ -876,11 +975,11 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                       setPlatformTab('unix');
                       navigateTab('baixar');
                     }}
-                    className="p-5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.07] border border-white/[0.09] text-left space-y-2 transition-colors cursor-pointer"
+                    className="p-5 rounded-2xl bg-[#0a1210]/80 hover:bg-[#101c19]/92 border border-amber-200/15 backdrop-blur-sm text-left space-y-2 transition-colors cursor-pointer"
                   >
-                    <Laptop className="w-5 h-5 text-sky-400" />
+                    <Laptop className="w-5 h-5 text-red-400" />
                     <div className="font-display text-base font-bold text-white">Linux & macOS</div>
-                    <div className="text-xs text-slate-400 leading-relaxed">
+                    <div className="text-xs text-slate-300 leading-relaxed">
                       Script .sh rápido que detecta o Java e abre o launcher.
                     </div>
                   </button>
@@ -892,7 +991,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
             <section className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20 border-t border-white/[0.06]">
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
                 <div className="lg:col-span-5 space-y-4">
-                  <div className="text-xs font-mono uppercase tracking-widest text-[#a599ff]">
+                  <div className="text-xs font-medium text-[#f0c980]">
                     Dúvidas frequentes
                   </div>
                   <h2 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight text-balance">
@@ -902,20 +1001,20 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                     Envie o link deste site para seus amigos para todo mundo instalar a mesma versão.
                   </p>
 
-                  <div className="p-4 rounded-xl bg-[#0e1018] border border-white/[0.08] space-y-2.5">
-                    <div className="text-xs font-semibold text-slate-300">Link oficial de download</div>
+                  <div className="p-4 rounded-xl bg-[#0c1412] border border-white/[0.08] space-y-2.5">
+                    <div className="text-xs font-semibold text-slate-200">Link oficial de download</div>
                     <div className="flex items-center gap-2">
                       <input
                         type="text"
                         readOnly
                         value={shareUrl}
                         aria-label="Link oficial de download"
-                        className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-[#06070c] border border-white/[0.09] text-xs font-mono text-slate-200 select-all"
+                        className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-[#060b0a] border border-white/[0.09] text-xs font-mono text-slate-200 select-all"
                       />
                       <button
                         type="button"
                         onClick={handleCopyShareUrl}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#7c6cf0] hover:bg-[#6d5ce8] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#b91c1c] hover:bg-[#991b1b] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         {copiedShareLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                         <span>{copiedShareLink ? 'Copiado' : 'Copiar'}</span>
@@ -924,7 +1023,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                   </div>
                 </div>
 
-                <div className="lg:col-span-7 divide-y divide-white/[0.08] rounded-2xl bg-[#0e1018] border border-white/[0.08] overflow-hidden self-start">
+                <div className="lg:col-span-7 divide-y divide-white/[0.08] rounded-2xl bg-[#0c1412] border border-white/[0.08] overflow-hidden self-start">
                   {FAQ_ITEMS.map((item, idx) => {
                     const isOpen = openFaqIdx === idx;
                     return (
@@ -961,13 +1060,13 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
         {activeTab === 'baixar' && (
           <section className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
             <div className="text-center max-w-2xl mx-auto space-y-3 mb-12">
-              <div className="text-xs font-mono uppercase tracking-widest text-[#a599ff]">
-                download
+              <div className="text-xs font-medium text-[#f0c980]">
+                Download · Edição de Natal
               </div>
               <h1 className="font-display text-3xl sm:text-5xl font-bold text-white tracking-tight">
                 Baixar TnTxk Launcher
               </h1>
-              <p className="text-sm sm:text-base text-slate-400">
+              <p className="text-sm sm:text-base text-slate-300/80">
                 Transparente. Multiplataforma. Duas edições oficiais.
               </p>
             </div>
@@ -975,7 +1074,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">
               {/* Left Sticky Info Rail */}
               <aside className="lg:col-span-4 lg:sticky lg:top-24 self-start space-y-5">
-                <div className="p-6 rounded-2xl bg-[#0e1018] border border-white/[0.08] space-y-5">
+                <div className="p-6 rounded-2xl bg-[#0c1412] border border-white/[0.08] space-y-5">
                   <div className="flex items-center gap-3">
                     <TnTxkLogo size={42} roundedClass="rounded-xl" />
                     <div>
@@ -1011,10 +1110,10 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                       <button
                         type="button"
                         onClick={onEnterClassic}
-                        className="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-white/[0.03] hover:bg-white/[0.07] text-sky-300 transition-colors cursor-pointer"
+                        className="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-white/[0.03] hover:bg-white/[0.07] text-emerald-300 transition-colors cursor-pointer"
                       >
                         <span>Abrir TnTxk Clássico no navegador</span>
-                        <ExternalLink className="w-3.5 h-3.5 text-sky-400" />
+                        <ExternalLink className="w-3.5 h-3.5 text-emerald-400" />
                       </button>
                     )}
                     <button
@@ -1034,12 +1133,12 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                 </div>
 
                 {/* Live What's New Mini-Card */}
-                <div className="p-5 rounded-2xl bg-[#0e1018] border border-white/[0.08] space-y-3">
-                  <div className="text-xs font-mono text-[#a599ff]">O que há de novo</div>
+                <div className="p-5 rounded-2xl bg-[#0c1412] border border-white/[0.08] space-y-3">
+                  <div className="text-xs font-medium text-[#f0c980]">O que há de novo</div>
                   <ul className="space-y-2">
                     {latestHighlights.slice(0, 4).map((line, i) => (
                       <li key={i} className="text-xs text-slate-300 leading-relaxed flex items-start gap-2">
-                        <Check className="w-3.5 h-3.5 text-[#7c6cf0] shrink-0 mt-0.5" />
+                        <Check className="w-3.5 h-3.5 text-[#f0c980] shrink-0 mt-0.5" />
                         <span>{line}</span>
                       </li>
                     ))}
@@ -1072,8 +1171,8 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                         onClick={() => setPlatformTab(p.id)}
                         className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                           active
-                            ? 'bg-[#7c6cf0] text-white'
-                            : 'text-slate-400 hover:text-white'
+                            ? 'bg-[#b91c1c] text-white'
+                            : 'text-slate-300 hover:text-white'
                         }`}
                       >
                         <Icon className="w-4 h-4" />
@@ -1086,10 +1185,10 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                 {platformTab === 'windows' && (
                   <div className="space-y-5">
                     {/* Edition 1: TnTxk Novo */}
-                    <div className="p-6 sm:p-7 rounded-2xl bg-[#0e1018] border border-[#7c6cf0]/35 space-y-5">
+                    <div className="p-6 sm:p-7 rounded-2xl bg-[#0c1412] border border-[#dc2626]/35 space-y-5">
                       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                         <div className="space-y-1.5">
-                          <div className="text-xs font-mono text-[#a599ff]">
+                          <div className="text-xs font-medium text-[#f0c980]">
                             Recomendado · Edição Moderna
                           </div>
                           <h2 className="font-display text-2xl font-bold text-white">
@@ -1108,7 +1207,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                         <button
                           type="button"
                           onClick={handleDownloadWindowsDesktop}
-                          className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#7c6cf0] hover:bg-[#6d5ce8] text-white text-sm font-semibold transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#b91c1c] hover:bg-[#991b1b] text-white text-sm font-semibold transition-colors cursor-pointer"
                         >
                           <Download className="w-4 h-4" />
                           <span>
@@ -1134,10 +1233,10 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                     </div>
 
                     {/* Edition 2: TnTxk Clássico */}
-                    <div className="p-6 sm:p-7 rounded-2xl bg-[#0e1018] border border-sky-500/30 space-y-5">
+                    <div className="p-6 sm:p-7 rounded-2xl bg-[#0c1412] border border-emerald-500/30 space-y-5">
                       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                         <div className="space-y-1.5">
-                          <div className="text-xs font-mono text-sky-400">
+                          <div className="text-xs font-medium text-emerald-400">
                             Edição Clássica · Visual leve
                           </div>
                           <h2 className="font-display text-2xl font-bold text-white">
@@ -1156,7 +1255,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                         <button
                           type="button"
                           onClick={handleDownloadWindowsClassic}
-                          className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-sm font-semibold transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#166534] hover:bg-[#14532d] text-white text-sm font-semibold transition-colors cursor-pointer"
                         >
                           <Download className="w-4 h-4" />
                           <span>
@@ -1182,7 +1281,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                     </div>
 
                     {/* Collapsible Advanced Bridge */}
-                    <div className="rounded-2xl bg-[#0e1018] border border-white/[0.08] overflow-hidden">
+                    <div className="rounded-2xl bg-[#0c1412] border border-white/[0.08] overflow-hidden">
                       <button
                         type="button"
                         onClick={() => setShowAdvancedConnector((v) => !v)}
@@ -1222,7 +1321,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
 
                 {platformTab === 'android' && (
                   <div className="space-y-5">
-                    <div className="p-6 sm:p-7 rounded-2xl bg-[#0e1018] border border-emerald-500/30 space-y-5">
+                    <div className="p-6 sm:p-7 rounded-2xl bg-[#0c1412] border border-emerald-500/30 space-y-5">
                       <div className="space-y-1.5">
                         <div className="text-xs font-mono text-emerald-400">
                           Zalith Launcher / PojavLauncher
@@ -1240,7 +1339,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                           type="button"
                           onClick={handleDownloadAndroidMrpack}
                           disabled={mrpackLoading}
-                          className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold disabled:opacity-60 transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#166534] hover:bg-[#14532d] text-white text-sm font-semibold disabled:opacity-60 transition-colors cursor-pointer"
                         >
                           <Package className="w-4 h-4" />
                           <span>
@@ -1279,9 +1378,9 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                 )}
 
                 {platformTab === 'unix' && (
-                  <div className="p-6 sm:p-7 rounded-2xl bg-[#0e1018] border border-sky-500/30 space-y-5">
+                  <div className="p-6 sm:p-7 rounded-2xl bg-[#0c1412] border border-amber-200/20 space-y-5">
                     <div className="space-y-1.5">
-                      <div className="text-xs font-mono text-sky-400">Linux & macOS</div>
+                      <div className="text-xs font-mono text-[#f0c980]">Linux & macOS</div>
                       <h2 className="font-display text-2xl font-bold text-white">
                         Script de inicialização (.sh)
                       </h2>
@@ -1293,21 +1392,21 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                     <button
                       type="button"
                       onClick={handleDownloadUnixScript}
-                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-sm font-semibold transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#b91c1c] hover:bg-[#991b1b] text-white text-sm font-semibold transition-colors cursor-pointer"
                     >
                       <Download className="w-4 h-4" />
                       <span>Baixar TnTxk-Launcher-v{CURRENT_APP_VERSION}.sh</span>
                     </button>
 
-                    <div className="p-3.5 rounded-xl bg-[#06070c] border border-white/[0.08] font-mono text-xs text-slate-300 overflow-x-auto">
+                    <div className="p-3.5 rounded-xl bg-[#060b0a] border border-white/[0.08] font-mono text-xs text-slate-300 overflow-x-auto">
                       chmod +x TnTxk-Launcher-v{CURRENT_APP_VERSION}.sh &amp;&amp; ./TnTxk-Launcher-v{CURRENT_APP_VERSION}.sh
                     </div>
                   </div>
                 )}
 
                 {/* Honest Good-to-Know Note */}
-                <div className="p-5 sm:p-6 rounded-2xl bg-[#0e1018] border border-white/[0.08] flex items-start gap-3.5">
-                  <ShieldCheck className="w-5 h-5 text-slate-300 shrink-0 mt-0.5" />
+                <div className="p-5 sm:p-6 rounded-2xl bg-[#0c1412] border border-white/[0.08] flex items-start gap-3.5">
+                  <ShieldCheck className="w-5 h-5 text-[#f0c980] shrink-0 mt-0.5" />
                   <div className="space-y-1">
                     <div className="text-sm font-semibold text-white">Bom saber antes de executar</div>
                     <p className="text-xs text-slate-400 leading-relaxed">
@@ -1340,7 +1439,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
       </main>
 
       {/* Quiet Multi-Column Footer */}
-      <footer className="relative z-10 border-t border-white/[0.08] bg-[#05060a]">
+      <footer className="relative z-10 border-t border-white/[0.08] bg-[#050908]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
           <div className="space-y-3 sm:col-span-2 lg:col-span-1">
             <div className="flex items-center gap-2.5">
@@ -1348,8 +1447,16 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
               <span className="font-display font-bold text-base text-white">TnTxk Launcher</span>
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Criado por <span className="text-slate-200 font-medium">luigifgiko</span>. Duas edições oficiais para Minecraft Java em português.
+              Criado por <span className="text-slate-200 font-medium">luigifgiko</span>. Duas edições oficiais para Minecraft Java em português — boas festas!
             </p>
+            <button
+              type="button"
+              onClick={() => setSnowEnabled((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-xs font-medium text-slate-200 transition-colors cursor-pointer"
+            >
+              <Snowflake className="w-3.5 h-3.5 text-[#f0c980]" />
+              <span>{snowEnabled ? 'Neve: Ligada' : 'Neve: Desligada'}</span>
+            </button>
           </div>
 
           <div className="space-y-2.5 text-xs">
@@ -1414,7 +1521,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
             <span>
               NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
             </span>
-            <span className="shrink-0">© {new Date().getFullYear()} TnTxk · luigifgiko</span>
+            <span className="shrink-0">Feliz Natal · © {new Date().getFullYear()} TnTxk · luigifgiko</span>
           </div>
         </div>
       </footer>
