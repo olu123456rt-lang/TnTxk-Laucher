@@ -1,14 +1,23 @@
 {
-  "version": "2.3.25",
+  "version": "2.3.26",
   "releasedAt": "28/12/2026",
-  "title": "Atualização v2.3.25 — TnTxk Celular & Turbo FPS",
-  "summary": "Nova edição dedicada TnTxk Celular (/celular) com interface para toque, instâncias sincronizadas e gerador Turbo FPS (.mrpack) pronto para MojoLauncher, Zalith Launcher 2 e PojavLauncher.",
+  "title": "Atualização v2.3.26 — Correção do Pacote Celular (.mrpack)",
+  "summary": "Correção da compatibilidade do .mrpack com MojoLauncher e Zalith Launcher 2 (Fabric Loader real mais recente + campo env padrão Modrinth) e guia visual automático explicando como abrir o Minecraft no celular.",
   "highlights": [
-    "Novo launcher dedicado em /celular com visual 3D + 2D de Natal, barra inferior para toque e instalação na tela inicial.",
-    "Motor Turbo FPS que gera .mrpack real com Sodium, Lithium, FerriteCore, Entity Culling, options.txt e sodium-options.json pré-ajustados.",
-    "Flags JVM otimizadas e recomendações de renderizador (Zink/LTW ou Holy GL4ES) por GPU e RAM do celular."
+    "Resolução automática do Fabric Loader estável mais recente para cada versão do Minecraft.",
+    "Pacote .mrpack atualizado com campo env padrão Modrinth para importação sem erros no MojoLauncher e Zalith 2.",
+    "Nova janela automática após baixar o .mrpack explicando em 2 passos como abrir o jogo no celular."
   ],
   "history": [
+    {
+      "version": "2.3.26",
+      "releasedAt": "28/12/2026",
+      "notes": [
+        "Fabric Loader real mais recente buscado automaticamente da API oficial do Fabric ao gerar pacotes mobile.",
+        "Adicionado campo env padrão Modrinth em todos os mods do .mrpack e pack_format dinâmico para skins.",
+        "Nova janela automática pós-download no TnTxk Celular e aviso claro no site explicando para importar o .mrpack dentro do MojoLauncher/Zalith 2 (e não clicar em Downloads)."
+      ]
+    },
     {
       "version": "2.3.25",
       "releasedAt": "28/12/2026",

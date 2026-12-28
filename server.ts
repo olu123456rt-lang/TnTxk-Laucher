@@ -306,14 +306,14 @@ async function startServer() {
     }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     return res.json({
-      version: '2.3.25',
+      version: '2.3.26',
       releasedAt: '28/12/2026',
-      title: 'TnTxk Launcher v2.3.25 — TnTxk Celular & Turbo FPS',
-      summary: 'Nova edição dedicada TnTxk Celular (/celular) com gerador Turbo FPS (.mrpack) e presets para MojoLauncher, Zalith Launcher 2 e PojavLauncher.',
+      title: 'TnTxk Launcher v2.3.26 — Correção do Pacote Celular (.mrpack)',
+      summary: 'Correção da compatibilidade do .mrpack com MojoLauncher e Zalith Launcher 2 (Fabric Loader real mais recente + campo env padrão Modrinth) e novo guia visual de abertura após o download.',
       highlights: [
-        'Novo launcher mobile em /celular otimizado para toque e instalável na tela inicial.',
-        'Pacote .mrpack Turbo FPS com Sodium, Lithium, FerriteCore, Entity Culling, options.txt e sodium-options.json pré-ajustados.',
-        'Flags JVM e recomendações de renderizador (Zink/LTW/Holy GL4ES) por GPU e RAM do celular.',
+        'Resolução automática do Fabric Loader estável mais recente para cada versão do Minecraft.',
+        'Pacote .mrpack com campo env padrão Modrinth para importação sem erro no MojoLauncher e Zalith 2.',
+        'Nova janela automática pós-download explicando em 2 passos como abrir o jogo no celular.',
       ],
       history: [],
     });
@@ -1172,10 +1172,33 @@ exec python3 "$ROOT_DIR/bridge.py"
     const files: Array<{
       path: string;
       hashes: Record<string, string>;
+      env: { client: string; server: string };
       downloads: string[];
       fileSize: number;
     }> = [];
     const resolvedSlugs: string[] = [];
+
+    // Resolve latest stable Fabric Loader for the chosen MC version so mods never fail version checks
+    let resolvedFabricLoader = loaderVersion;
+    if (loader === 'fabric') {
+      try {
+        const metaResp = await fetch(
+          `https://meta.fabricmc.net/v2/versions/loader/${encodeURIComponent(mcVersion)}`,
+          { headers: { 'User-Agent': 'TnTxkLauncher/2.3.26' }, signal: AbortSignal.timeout(3500) }
+        );
+        if (metaResp.ok) {
+          const metaList = (await metaResp.json()) as Array<{ loader?: { version?: string; stable?: boolean } }>;
+          const stableEntry = Array.isArray(metaList)
+            ? metaList.find((e) => e?.loader?.stable && typeof e?.loader?.version === 'string') || metaList[0]
+            : null;
+          if (stableEntry?.loader?.version) {
+            resolvedFabricLoader = stableEntry.loader.version;
+          }
+        }
+      } catch {
+        resolvedFabricLoader = mcVersion.startsWith('1.21') ? '0.20.1' : '0.16.14';
+      }
+    }
 
     await Promise.all(
       Array.from(candidateMap.values()).slice(0, 28).map(async (m) => {
@@ -1194,7 +1217,7 @@ exec python3 "$ROOT_DIR/bridge.py"
               : '';
           let resp = await fetch(
             `https://api.modrinth.com/v2/project/${encodeURIComponent(m.slug)}/version?game_versions=${encodeURIComponent(JSON.stringify([mcVersion]))}${loaderQuery}`,
-            { headers: { 'User-Agent': 'TnTxkLauncher/2.3.25' }, signal: AbortSignal.timeout(4000) }
+            { headers: { 'User-Agent': 'TnTxkLauncher/2.3.26' }, signal: AbortSignal.timeout(4000) }
           );
           let list = resp.ok ? await resp.json() : [];
           if (!Array.isArray(list) || list.length === 0) {
@@ -1204,7 +1227,7 @@ exec python3 "$ROOT_DIR/bridge.py"
             }
             resp = await fetch(
               `https://api.modrinth.com/v2/project/${encodeURIComponent(m.slug)}/version`,
-              { headers: { 'User-Agent': 'TnTxkLauncher/2.3.25' }, signal: AbortSignal.timeout(4000) }
+              { headers: { 'User-Agent': 'TnTxkLauncher/2.3.26' }, signal: AbortSignal.timeout(4000) }
             );
             list = resp.ok ? await resp.json() : [];
           }
@@ -1216,6 +1239,10 @@ exec python3 "$ROOT_DIR/bridge.py"
               hashes: {
                 ...(f0.hashes?.sha1 ? { sha1: String(f0.hashes.sha1) } : {}),
                 ...(f0.hashes?.sha512 ? { sha512: String(f0.hashes.sha512) } : {}),
+              },
+              env: {
+                client: 'required',
+                server: 'optional',
               },
               downloads: [String(f0.url)],
               fileSize: Number(f0.size || 0),
@@ -1229,8 +1256,8 @@ exec python3 "$ROOT_DIR/bridge.py"
     );
 
     const dependencies: Record<string, string> = { minecraft: mcVersion };
-    if (loader === 'fabric' && loaderVersion && loaderVersion !== 'Oficial') {
-      dependencies['fabric-loader'] = loaderVersion;
+    if (loader === 'fabric' && resolvedFabricLoader && resolvedFabricLoader !== 'Oficial') {
+      dependencies['fabric-loader'] = resolvedFabricLoader;
     } else if (loader === 'quilt' && loaderVersion && loaderVersion !== 'Oficial') {
       dependencies['quilt-loader'] = loaderVersion;
     } else if (loader === 'neoforge' && loaderVersion && loaderVersion !== 'Oficial') {
@@ -1313,7 +1340,7 @@ exec python3 "$ROOT_DIR/bridge.py"
 
     const mobileProfileJson = {
       schema: 'tntxk-mobile-v1',
-      createdBy: 'TnTxk Launcher v2.3.25',
+      createdBy: 'TnTxk Launcher v2.3.26',
       creator: 'luigifgiko',
       targetEngine,
       perfProfile,
@@ -1325,7 +1352,7 @@ exec python3 "$ROOT_DIR/bridge.py"
       jvmArgs,
       mcVersion,
       loader,
-      loaderVersion,
+      loaderVersion: resolvedFabricLoader,
       resolvedMods: resolvedSlugs,
     };
 
@@ -1362,6 +1389,20 @@ exec python3 "$ROOT_DIR/bridge.py"
       { name: 'overrides/tntxk-instance.json', data: Buffer.from(JSON.stringify(tntxkInstanceMeta, null, 2), 'utf8') },
     ];
 
+    const skinPackFormat = mcVersion.startsWith('1.21.4')
+      ? 46
+      : mcVersion.startsWith('1.21')
+      ? 34
+      : mcVersion.startsWith('1.20.4')
+      ? 22
+      : mcVersion.startsWith('1.20')
+      ? 15
+      : mcVersion.startsWith('1.19')
+      ? 12
+      : mcVersion.startsWith('1.18')
+      ? 8
+      : 6;
+
     if (hasSkinPack) {
       try {
         const skinBytes = Buffer.from(skinBase64, 'base64');
@@ -1370,7 +1411,7 @@ exec python3 "$ROOT_DIR/bridge.py"
             {
               name: 'pack.mcmeta',
               data: Buffer.from(
-                JSON.stringify({ pack: { pack_format: 34, description: 'TnTxk Skin Mobile' } }),
+                JSON.stringify({ pack: { pack_format: skinPackFormat, description: 'TnTxk Skin Mobile' } }),
                 'utf8'
               ),
             },

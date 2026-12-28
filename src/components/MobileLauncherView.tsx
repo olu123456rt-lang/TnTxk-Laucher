@@ -12,13 +12,13 @@ import {
   Info,
   Monitor,
   Package,
-  Play,
   Plus,
   Share2,
   ShieldCheck,
   Smartphone,
   Sparkles,
   Upload,
+  X,
   Zap,
 } from 'lucide-react';
 import { Account, FriendServerEntry, GameInstance } from '../types/launcher';
@@ -113,6 +113,10 @@ export const MobileLauncherView: React.FC<MobileLauncherViewProps> = ({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [copiedJvm, setCopiedJvm] = useState(false);
+  const [downloadedGuide, setDownloadedGuide] = useState<{
+    fileName: string;
+    resolvedFiles: number;
+  } | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
   const profile = useMemo(() => getMobileProfileById(selectedProfile), [selectedProfile]);
@@ -179,9 +183,13 @@ export const MobileLauncherView: React.FC<MobileLauncherViewProps> = ({
         skinBase64: extractBase64FromDataUrl(activeAccount.customSkinDataUrl),
       });
 
+      setDownloadedGuide({
+        fileName: res.fileName,
+        resolvedFiles: res.resolvedFiles,
+      });
       showNotice(
         'ok',
-        `Pacote ${res.fileName} baixado (${res.resolvedFiles} mod(s) reais de FPS + options.txt). Abra no ${engine.name}!`
+        `Pacote ${res.fileName} baixado (${res.resolvedFiles} mod(s) reais). Siga o passo a passo na tela para abrir no ${engine.name}!`
       );
     } catch (err) {
       showNotice(
@@ -378,9 +386,33 @@ export const MobileLauncherView: React.FC<MobileLauncherViewProps> = ({
                 onClick={() => void handleGenerateTurboMrpack(activeInstance)}
                 className="tntxk-btn-3d-emerald w-full py-4 rounded-2xl text-white font-display font-bold text-base flex items-center justify-center gap-2.5 disabled:opacity-60 cursor-pointer"
               >
-                <Play className="w-5 h-5 fill-current" />
-                <span>{busy ? 'Gerando pacote FPS...' : 'Gerar Pack Turbo FPS (.mrpack)'}</span>
+                <Package className="w-5 h-5" />
+                <span>
+                  {busy
+                    ? 'Gerando pacote FPS...'
+                    : `Baixar .mrpack p/ ${engine.shortName}`}
+                </span>
               </button>
+
+              {/* Inline warning so user never taps .mrpack directly in Downloads */}
+              <div className="p-3 rounded-2xl bg-amber-950/35 border border-amber-300/25 text-xs text-amber-100/95 leading-relaxed space-y-2">
+                <div className="font-bold text-[#f0c980]">
+                  Importante: o .mrpack não abre clicando em Downloads
+                </div>
+                <div className="text-[11px] text-slate-200">
+                  1. Instale o <strong className="text-white">{engine.name}</strong> (APK oficial, 1 única vez).<br />
+                  2. Abra o <strong className="text-white">{engine.name}</strong> → toque em <strong className="text-white">Importar Modpack</strong> → escolha o arquivo baixado.
+                </div>
+                <a
+                  href={engine.releaseUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#dc2626]/90 hover:bg-[#dc2626] text-white text-[11px] font-bold"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  <span>Baixar {engine.name} (APK oficial)</span>
+                </a>
+              </div>
 
               {/* Secondary quick actions */}
               <div className="grid grid-cols-2 gap-2.5">
@@ -969,6 +1001,95 @@ export const MobileLauncherView: React.FC<MobileLauncherViewProps> = ({
           })}
         </div>
       </nav>
+      {/* Post-download clear guide modal */}
+      {downloadedGuide && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-4">
+          <div className="w-full max-w-md rounded-3xl bg-[#0b1512] border border-amber-200/30 shadow-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-mono text-emerald-400">
+                  Download concluído · {downloadedGuide.resolvedFiles} mod(s) reais
+                </div>
+                <h2 className="font-display text-lg font-bold text-white leading-snug mt-0.5">
+                  Como abrir o Minecraft agora
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDownloadedGuide(null)}
+                aria-label="Fechar guia"
+                className="p-1.5 rounded-xl bg-white/[0.06] text-slate-300 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3 rounded-2xl bg-amber-950/45 border border-amber-300/35 text-xs text-amber-100 leading-relaxed">
+              <strong className="text-[#f0c980]">NÃO clique no arquivo em Downloads do celular.</strong> O Android não abre arquivos <span className="font-mono">.mrpack</span> sozinho — você precisa importar dentro do <strong>{engine.name}</strong>.
+            </div>
+
+            <div className="text-[11px] font-mono text-slate-300 bg-[#050908] border border-white/[0.08] rounded-xl px-3 py-2 break-all">
+              {downloadedGuide.fileName}
+            </div>
+
+            <ol className="space-y-2.5 text-xs text-slate-200 leading-relaxed">
+              <li className="flex gap-2.5">
+                <span className="w-5 h-5 rounded-full bg-[#dc2626] text-white font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
+                  1
+                </span>
+                <div className="space-y-1.5 flex-1">
+                  <div>
+                    Se ainda não tem o <strong>{engine.name}</strong>, baixe e instale o APK oficial:
+                  </div>
+                  <a
+                    href={engine.releaseUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="tntxk-btn-3d inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-white text-xs font-bold"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Baixar {engine.name} (APK)</span>
+                  </a>
+                </div>
+              </li>
+              <li className="flex gap-2.5">
+                <span className="w-5 h-5 rounded-full bg-emerald-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
+                  2
+                </span>
+                <div>
+                  Abra o app <strong>{engine.name}</strong> → toque em <strong>Criar perfil / Importar Modpack</strong> → selecione o arquivo <span className="font-mono text-emerald-300">{downloadedGuide.fileName}</span>.
+                </div>
+              </li>
+              <li className="flex gap-2.5">
+                <span className="w-5 h-5 rounded-full bg-amber-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
+                  3
+                </span>
+                <div className="space-y-1.5 flex-1">
+                  <div>
+                    Use <strong>{allocatedRamMb} MB</strong> de RAM, renderizador <strong>{gpu.recommendedRenderer}</strong> e cole as flags JVM:
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyJvm()}
+                    className="tntxk-btn-3d-pine inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-white text-xs font-semibold cursor-pointer"
+                  >
+                    {copiedJvm ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedJvm ? 'Flags JVM copiadas!' : 'Copiar flags JVM'}</span>
+                  </button>
+                </div>
+              </li>
+            </ol>
+
+            <button
+              type="button"
+              onClick={() => setDownloadedGuide(null)}
+              className="w-full py-3 rounded-xl bg-white/[0.08] hover:bg-white/[0.12] text-white text-xs font-bold cursor-pointer"
+            >
+              Entendi, fechar
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

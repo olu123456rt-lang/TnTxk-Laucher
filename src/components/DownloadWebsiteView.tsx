@@ -1600,8 +1600,8 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
 
                       {/* Official Android Engines */}
                       <div className="pt-3 border-t border-white/[0.08] space-y-2.5">
-                        <div className="text-xs text-slate-300 leading-relaxed">
-                          O navegador do celular não consegue rodar os arquivos Java/OpenGL do Minecraft sozinho — por isso basta instalar <strong className="text-white">uma única vez</strong> um motor Android oficial abaixo e abrir o <span className="font-mono text-emerald-300">.mrpack</span> gerado pelo TnTxk:
+                        <div className="p-3 rounded-xl bg-amber-950/35 border border-amber-300/25 text-xs text-amber-100 leading-relaxed">
+                          <strong className="text-[#f0c980]">Atenção:</strong> o Android <strong>não abre</strong> arquivos <span className="font-mono">.mrpack</span> clicando direto em Downloads. Instale <strong>uma única vez</strong> o APK do <strong className="text-white">{selectedMobileEngine.name}</strong> abaixo, abra o app e importe o <span className="font-mono text-emerald-300">.mrpack</span> dentro dele.
                         </div>
                         <div className="flex flex-wrap gap-2">
                           {MOBILE_ENGINES.map((eng) => (
