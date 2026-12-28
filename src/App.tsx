@@ -39,6 +39,7 @@ import { InstanceIcon } from './components/InstanceIcon';
 import { JavaPromptModal } from './components/JavaPromptModal';
 import { JavaSystemView } from './components/JavaSystemView';
 import { MinecraftCharacterCanvas } from './components/MinecraftCharacterCanvas';
+import { MobileLauncherView } from './components/MobileLauncherView';
 import { ModsManagerView } from './components/ModsManagerView';
 import { PlayConfirmModal } from './components/PlayConfirmModal';
 import { ContentFilterState, RightPanel } from './components/RightPanel';
@@ -208,9 +209,27 @@ function isClassicLauncherUrl(): boolean {
   );
 }
 
+function isMobileLauncherUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  const path = window.location.pathname.toLowerCase();
+  const params = new URLSearchParams(window.location.search);
+  return (
+    path === '/celular' ||
+    path === '/mobile' ||
+    path === '/android' ||
+    params.get('edition') === 'mobile' ||
+    params.get('mobile') === '1'
+  );
+}
+
 export default function App() {
   const [isDownloadSiteMode, setIsDownloadSiteMode] = useState<boolean>(() => isDownloadSiteUrl());
-  const [isClassicMode, setIsClassicMode] = useState<boolean>(() => !isDownloadSiteUrl() && isClassicLauncherUrl());
+  const [isClassicMode, setIsClassicMode] = useState<boolean>(
+    () => !isDownloadSiteUrl() && !isMobileLauncherUrl() && isClassicLauncherUrl()
+  );
+  const [isMobileMode, setIsMobileMode] = useState<boolean>(
+    () => !isDownloadSiteUrl() && isMobileLauncherUrl()
+  );
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const bgParallaxRef = React.useRef<HTMLImageElement | null>(null);
@@ -220,8 +239,10 @@ export default function App() {
   useEffect(() => {
     const onPopState = () => {
       const dl = isDownloadSiteUrl();
+      const mob = !dl && isMobileLauncherUrl();
       setIsDownloadSiteMode(dl);
-      setIsClassicMode(!dl && isClassicLauncherUrl());
+      setIsMobileMode(mob);
+      setIsClassicMode(!dl && !mob && isClassicLauncherUrl());
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -229,7 +250,10 @@ export default function App() {
 
   const switchSiteMode = (openSite: boolean) => {
     setIsDownloadSiteMode(openSite);
-    if (openSite) setIsClassicMode(false);
+    if (openSite) {
+      setIsClassicMode(false);
+      setIsMobileMode(false);
+    }
     if (typeof window !== 'undefined') {
       const targetUrl = openSite ? '/download' : '/';
       if (window.location.pathname !== targetUrl) {
@@ -241,9 +265,23 @@ export default function App() {
 
   const switchClassicMode = (openClassic: boolean) => {
     setIsDownloadSiteMode(false);
+    setIsMobileMode(false);
     setIsClassicMode(openClassic);
     if (typeof window !== 'undefined') {
       const targetUrl = openClassic ? '/classico' : '/';
+      if (window.location.pathname !== targetUrl) {
+        window.history.pushState(null, '', targetUrl);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const switchMobileMode = (openMobile: boolean) => {
+    setIsDownloadSiteMode(false);
+    setIsClassicMode(false);
+    setIsMobileMode(openMobile);
+    if (typeof window !== 'undefined') {
+      const targetUrl = openMobile ? '/celular' : '/';
       if (window.location.pathname !== targetUrl) {
         window.history.pushState(null, '', targetUrl);
       }
@@ -256,6 +294,8 @@ export default function App() {
     const currentUrl = window.location.origin + window.location.pathname;
     document.title = isDownloadSiteMode
       ? 'Baixar TnTxk Launcher – Windows, Linux, macOS e Android'
+      : isMobileMode
+      ? 'TnTxk Celular – Launcher Mobile & Turbo FPS (.mrpack)'
       : isClassicMode
       ? 'TnTxk Launcher Clássico – Edição Leve Minecraft Java'
       : 'TnTxk Launcher – Minecraft Java para PC e Celular';
@@ -275,7 +315,7 @@ export default function App() {
       document.head.appendChild(ogUrl);
     }
     ogUrl.content = currentUrl;
-  }, [isDownloadSiteMode, isClassicMode]);
+  }, [isDownloadSiteMode, isClassicMode, isMobileMode]);
 
   // Real in-app update checker:
   // - If live /api/app/version is newer than this running bundle -> shows "Nova atualização disponível! Veja agora"
@@ -1660,6 +1700,7 @@ export default function App() {
         <DownloadWebsiteView
           onEnterLauncher={() => switchSiteMode(false)}
           onEnterClassic={() => switchClassicMode(true)}
+          onEnterMobile={() => switchMobileMode(true)}
           pwaInstallable={pwaInstallable}
           pwaInstalled={pwaInstalled}
           isIOSDevice={isIOSDevice}
@@ -1671,6 +1712,80 @@ export default function App() {
             <div className="w-full max-w-sm rounded-2xl bg-[#13141d] border border-white/15 p-6 shadow-2xl space-y-4">
               <h3 className="text-base font-bold text-white">
                 Instalar TnTxk no iPhone / iPad
+              </h3>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                1. Toque no botão <strong className="text-white">Compartilhar</strong> na barra do Safari.
+                <br />
+                2. Role e toque em <strong className="text-white">Adicionar à Tela de Início</strong>.
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowIOSInstallGuide(false)}
+                className="w-full py-2.5 rounded-xl bg-[#e5484d] text-white text-xs font-bold"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        )}
+      </>
+    );
+  }
+
+  if (isMobileMode) {
+    return (
+      <>
+        <MobileLauncherView
+          instances={instances}
+          activeInstance={activeInstance || null}
+          activeAccount={activeAccount}
+          savedServers={friendServers}
+          pwaInstallable={pwaInstallable}
+          pwaInstalled={pwaInstalled}
+          isIOSDevice={isIOSDevice}
+          onTriggerPwaInstall={() => promptPWAInstall()}
+          onOpenIOSGuide={() => setShowIOSInstallGuide(true)}
+          onSelectInstance={(id) => setActiveInstanceId(id)}
+          onAddInstance={(inst) => handleSaveInstance(inst)}
+          onOpenCreateInstance={() => {
+            setEditingInstance(null);
+            setCreateModalOpen(true);
+          }}
+          onOpenAccountModal={() => setAccountModalState({ open: true, mode: 'manage' })}
+          onSaveServer={(entry) =>
+            setFriendServers((prev) => [entry, ...prev.filter((s) => s.address !== entry.address)])
+          }
+          onSwitchToDesktop={() => switchMobileMode(false)}
+          onOpenDownloadSite={() => switchSiteMode(true)}
+        />
+
+        <AccountModal
+          isOpen={accountModalState.open}
+          initialMode={accountModalState.mode}
+          onClose={() => setAccountModalState((prev) => ({ ...prev, open: false }))}
+          accounts={accounts}
+          activeAccountId={activeAccount.id}
+          onSelectAccount={setActiveAccountId}
+          onAddAccount={handleAddAccount}
+          onDeleteAccount={handleDeleteAccount}
+        />
+
+        <CreateInstanceModal
+          isOpen={createModalOpen}
+          onClose={() => {
+            setCreateModalOpen(false);
+            setEditingInstance(null);
+          }}
+          versions={versions}
+          onSaveInstance={handleSaveInstance}
+          editingInstance={editingInstance}
+        />
+
+        {showIOSInstallGuide && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+            <div className="w-full max-w-sm rounded-2xl bg-[#13141d] border border-white/15 p-6 shadow-2xl space-y-4">
+              <h3 className="text-base font-bold text-white">
+                Instalar TnTxk Celular no iPhone / iPad
               </h3>
               <p className="text-xs text-slate-300 leading-relaxed">
                 1. Toque no botão <strong className="text-white">Compartilhar</strong> na barra do Safari.

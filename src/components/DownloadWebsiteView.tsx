@@ -25,6 +25,7 @@ import {
   Terminal,
   UserCheck,
   X,
+  Zap,
 } from 'lucide-react';
 import { TnTxkLogo } from './TnTxkLogo';
 import { LauncherPreviewFrame } from './website/LauncherPreviewFrame';
@@ -46,12 +47,28 @@ import {
   generateWindowsExecutorBridgeScript,
 } from '../utils/powershellGenerator';
 import { AppVersionInfo, CURRENT_APP_VERSION, isNewerVersion } from '../version';
+import {
+  MOBILE_ENGINES,
+  MOBILE_GPU_PROFILES,
+  MOBILE_MC_VERSIONS,
+  MOBILE_PERF_PROFILES,
+  MOBILE_RAM_OPTIONS,
+  MobileEngineId,
+  MobileGpuId,
+  MobilePerfProfileId,
+  buildMobileJvmArgs,
+  downloadMobileTurboMrpack,
+  getMobileEngineById,
+  getMobileGpuById,
+  getRecommendedMobileRamMb,
+} from '../utils/mobileOptimizer';
 
 type PlatformTab = 'windows' | 'android' | 'unix';
 
 interface DownloadWebsiteViewProps {
   onEnterLauncher?: () => void;
   onEnterClassic?: () => void;
+  onEnterMobile?: () => void;
   pwaInstallable: boolean;
   pwaInstalled: boolean;
   isIOSDevice: boolean;
@@ -149,6 +166,7 @@ fi
 export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
   onEnterLauncher,
   onEnterClassic,
+  onEnterMobile,
   pwaInstallable,
   pwaInstalled,
   isIOSDevice,
@@ -170,6 +188,12 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
   const [downloadedNotice, setDownloadedNotice] = useState<string | null>(null);
   const [mrpackLoading, setMrpackLoading] = useState(false);
   const [mrpackError, setMrpackError] = useState<string | null>(null);
+  const [mobileProfile, setMobileProfile] = useState<MobilePerfProfileId>('ultra_leve');
+  const [mobileEngine, setMobileEngine] = useState<MobileEngineId>('mojolauncher');
+  const [mobileGpu, setMobileGpu] = useState<MobileGpuId>('adreno');
+  const [mobileRamGb, setMobileRamGb] = useState<number>(4);
+  const [mobileMcVersion, setMobileMcVersion] = useState<string>('1.21.4');
+  const [copiedMobileJvm, setCopiedMobileJvm] = useState(false);
   const [copiedShareLink, setCopiedShareLink] = useState(false);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const [showAdvancedConnector, setShowAdvancedConnector] = useState(false);
@@ -371,33 +395,46 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
     notifyDownload(`${fileName} baixado. Execute com chmod +x ${fileName} && ./${fileName}.`);
   };
 
+  const selectedMobileEngine = useMemo(() => getMobileEngineById(mobileEngine), [mobileEngine]);
+  const selectedMobileGpu = useMemo(() => getMobileGpuById(mobileGpu), [mobileGpu]);
+  const mobileAllocatedRamMb = useMemo(() => getRecommendedMobileRamMb(mobileRamGb), [mobileRamGb]);
+  const mobileJvmArgs = useMemo(
+    () => buildMobileJvmArgs(mobileRamGb, mobileProfile),
+    [mobileRamGb, mobileProfile]
+  );
+
   const handleDownloadAndroidMrpack = async () => {
     setMrpackLoading(true);
     setMrpackError(null);
     try {
-      const resp = await fetch('/api/mobile/export-mrpack', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          instanceName: 'TnTxk Mobile Starter',
-          mcVersion: '1.21.4',
-          loader: 'fabric',
-          loaderVersion: '0.20.1',
-          mods: ['fabric-api', 'sodium', 'lithium', 'ferrite-core'],
-          lightweightMode: true,
-        }),
+      const res = await downloadMobileTurboMrpack({
+        instanceName: 'TnTxk Turbo',
+        mcVersion: mobileMcVersion,
+        loader: 'fabric',
+        perfProfile: mobileProfile,
+        targetEngine: mobileEngine,
+        gpuType: mobileGpu,
+        deviceRamGb: mobileRamGb,
+        includeOptimizationStack: true,
       });
-      if (!resp.ok) {
-        const errData = await resp.json().catch(() => null);
-        throw new Error(errData?.error || 'Não foi possível gerar o pacote .mrpack agora.');
-      }
-      const blob = await resp.blob();
-      downloadBlobFile(blob, 'TnTxk-Mobile-1.21.4.mrpack', 'application/x-modrinth-modpack+zip');
-      notifyDownload('TnTxk-Mobile-1.21.4.mrpack baixado. Importe no Zalith Launcher ou PojavLauncher.');
+      notifyDownload(
+        `${res.fileName} baixado (${res.resolvedFiles} mod(s) reais de FPS + options.txt). Importe no ${selectedMobileEngine.name}!`
+      );
     } catch (err) {
       setMrpackError(err instanceof Error ? err.message : 'Erro ao montar o pacote para Android.');
     } finally {
       setMrpackLoading(false);
+    }
+  };
+
+  const handleCopyMobileJvm = async () => {
+    try {
+      await navigator.clipboard.writeText(mobileJvmArgs);
+      setCopiedMobileJvm(true);
+      setTimeout(() => setCopiedMobileJvm(false), 2200);
+      notifyDownload('Flags JVM copiadas para colar no MojoLauncher, Zalith 2 ou PojavLauncher.');
+    } catch {
+      setMrpackError('Não foi possível copiar automaticamente. Selecione o texto manualmente.');
     }
   };
 
@@ -1134,6 +1171,16 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                         <ExternalLink className="w-3.5 h-3.5 text-emerald-400" />
                       </button>
                     )}
+                    {onEnterMobile && (
+                      <button
+                        type="button"
+                        onClick={onEnterMobile}
+                        className="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-white/[0.03] hover:bg-white/[0.07] text-[#f0c980] transition-colors cursor-pointer"
+                      >
+                        <span>Abrir TnTxk Celular (/celular)</span>
+                        <Smartphone className="w-3.5 h-3.5 text-[#f0c980]" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => void checkLatestVersion(true)}
@@ -1174,7 +1221,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                   {(
                     [
                       { id: 'windows', label: 'Windows', icon: Monitor },
-                      { id: 'android', label: 'Android', icon: Smartphone },
+                      { id: 'android', label: 'Celular (Android)', icon: Smartphone },
                       { id: 'unix', label: 'Linux & macOS', icon: Laptop },
                     ] as const
                   ).map((p) => {
@@ -1339,20 +1386,192 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
 
                 {platformTab === 'android' && (
                   <div className="space-y-5">
-                    <div className="p-6 sm:p-7 rounded-2xl bg-[#0c1412] border border-emerald-500/30 space-y-5">
-                      <div className="space-y-1.5">
-                        <div className="text-xs font-mono text-emerald-400">
-                          Zalith Launcher / PojavLauncher
+                    {/* Card 1: Dedicated TnTxk Celular Launcher */}
+                    <div className="p-6 sm:p-7 rounded-2xl bg-[#0c1412] border border-[#dc2626]/35 space-y-5">
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                        <div className="space-y-1.5">
+                          <div className="text-xs font-medium text-[#f0c980]">
+                            Novo · Launcher dedicado para celular
+                          </div>
+                          <h2 className="font-display text-2xl font-bold text-white">
+                            TnTxk Celular (v{CURRENT_APP_VERSION})
+                          </h2>
+                          <p className="text-sm text-slate-300/85 leading-relaxed max-w-xl">
+                            Interface feita para toque com o mesmo visual 3D + 2D de Natal, instâncias sincronizadas, exportação/importação .mrpack, 1.502 servidores e Motor Turbo FPS para celular.
+                          </p>
                         </div>
-                        <h2 className="font-display text-2xl font-bold text-white">
-                          Pacote TnTxk Mobile (.mrpack)
-                        </h2>
-                        <p className="text-sm text-slate-400 leading-relaxed max-w-xl">
-                          Gera na hora um arquivo real .mrpack com Fabric 1.21.4, Fabric API, Sodium, Lithium e FerriteCore para importar no seu celular.
-                        </p>
+                        <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                          /celular
+                        </span>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-3">
+                        {onEnterMobile && (
+                          <button
+                            type="button"
+                            onClick={onEnterMobile}
+                            className="tntxk-btn-3d inline-flex items-center gap-2 px-5 py-3 rounded-xl text-white text-sm font-semibold cursor-pointer"
+                          >
+                            <Smartphone className="w-4 h-4" />
+                            <span>Abrir TnTxk Celular</span>
+                          </button>
+                        )}
+
+                        {isIOSDevice ? (
+                          <button
+                            type="button"
+                            onClick={onOpenIOSGuide}
+                            className="tntxk-btn-3d-pine inline-flex items-center gap-2 px-4 py-3 rounded-xl text-white text-xs sm:text-sm font-semibold cursor-pointer"
+                          >
+                            <Download className="w-4 h-4" />
+                            <span>Adicionar no iPhone/iPad</span>
+                          </button>
+                        ) : (
+                          !pwaInstalled &&
+                          pwaInstallable && (
+                            <button
+                              type="button"
+                              onClick={onTriggerPwaInstall}
+                              className="tntxk-btn-3d-pine inline-flex items-center gap-2 px-4 py-3 rounded-xl text-white text-xs sm:text-sm font-semibold cursor-pointer"
+                            >
+                              <Download className="w-4 h-4" />
+                              <span>Instalar na tela inicial</span>
+                            </button>
+                          )
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Card 2: Turbo FPS .mrpack Generator for MojoLauncher / Zalith 2 / PojavLauncher */}
+                    <div className="p-6 sm:p-7 rounded-2xl bg-[#0c1412] border border-emerald-500/35 space-y-5">
+                      <div className="space-y-1.5">
+                        <div className="text-xs font-mono text-emerald-400 flex items-center gap-1.5">
+                          <Zap className="w-3.5 h-3.5" />
+                          <span>MojoLauncher · Zalith Launcher 2 · PojavLauncher</span>
+                        </div>
+                        <h2 className="font-display text-2xl font-bold text-white">
+                          Pacote Turbo FPS (.mrpack)
+                        </h2>
+                        <p className="text-sm text-slate-300/85 leading-relaxed max-w-2xl">
+                          Monta na hora um arquivo <strong className="text-white">.mrpack real</strong> com Fabric, Sodium, Lithium, FerriteCore, Entity Culling, ImmediatelyFast, ModernFix, <span className="font-mono text-amber-200">options.txt</span> e <span className="font-mono text-amber-200">sodium-options.json</span> já ajustados para zero travamento no celular.
+                        </p>
+                      </div>
+
+                      {/* Controls grid */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="space-y-1.5">
+                          <div className="text-xs font-semibold text-slate-200">Versão do Minecraft</div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {MOBILE_MC_VERSIONS.slice(0, 5).map((v) => (
+                              <button
+                                key={v}
+                                type="button"
+                                onClick={() => setMobileMcVersion(v)}
+                                className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold border cursor-pointer ${
+                                  mobileMcVersion === v
+                                    ? 'bg-[#dc2626] border-amber-200/40 text-white'
+                                    : 'bg-white/[0.04] border-white/[0.08] text-slate-300'
+                                }`}
+                              >
+                                {v}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <div className="text-xs font-semibold text-slate-200">Motor Android</div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {MOBILE_ENGINES.map((eng) => (
+                              <button
+                                key={eng.id}
+                                type="button"
+                                onClick={() => setMobileEngine(eng.id)}
+                                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                                  mobileEngine === eng.id
+                                    ? 'bg-emerald-600 border-emerald-300/40 text-white'
+                                    : 'bg-white/[0.04] border-white/[0.08] text-slate-300'
+                                }`}
+                              >
+                                {eng.name}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5 sm:col-span-2">
+                          <div className="text-xs font-semibold text-slate-200">Perfil de desempenho</div>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            {MOBILE_PERF_PROFILES.map((p) => {
+                              const active = mobileProfile === p.id;
+                              return (
+                                <button
+                                  key={p.id}
+                                  type="button"
+                                  onClick={() => setMobileProfile(p.id)}
+                                  className={`p-3 rounded-xl border text-left cursor-pointer ${
+                                    active
+                                      ? 'bg-emerald-950/60 border-emerald-400/50'
+                                      : 'bg-white/[0.02] border-white/[0.08]'
+                                  }`}
+                                >
+                                  <div className="text-xs font-bold text-white">{p.shortName}</div>
+                                  <div className="text-[11px] text-slate-400">{p.ramRange} · {p.renderDistance} chunks</div>
+                                  <div className="text-[11px] font-mono text-[#f0c980] mt-0.5">{p.fpsGoal}</div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <div className="text-xs font-semibold text-slate-200">GPU do celular</div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {MOBILE_GPU_PROFILES.map((g) => (
+                              <button
+                                key={g.id}
+                                type="button"
+                                onClick={() => setMobileGpu(g.id)}
+                                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                                  mobileGpu === g.id
+                                    ? 'bg-amber-500/20 border-amber-300/45 text-white'
+                                    : 'bg-white/[0.04] border-white/[0.08] text-slate-300'
+                                }`}
+                              >
+                                {g.name.split(' ')[0]}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="text-[11px] text-emerald-300">
+                            Renderizador: <strong>{selectedMobileGpu.recommendedRenderer}</strong>
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <div className="text-xs font-semibold text-slate-200">
+                            RAM do celular <span className="font-mono text-[#f0c980]">({mobileAllocatedRamMb} MB alocados)</span>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {MOBILE_RAM_OPTIONS.map((gb) => (
+                              <button
+                                key={gb}
+                                type="button"
+                                onClick={() => setMobileRamGb(gb)}
+                                className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold border cursor-pointer ${
+                                  mobileRamGb === gb
+                                    ? 'bg-white/[0.15] border-amber-200/45 text-white'
+                                    : 'bg-white/[0.04] border-white/[0.08] text-slate-300'
+                                }`}
+                              >
+                                {gb} GB
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Download + Copy JVM */}
+                      <div className="flex flex-wrap items-center gap-3 pt-1">
                         <button
                           type="button"
                           onClick={handleDownloadAndroidMrpack}
@@ -1361,36 +1580,44 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                         >
                           <Package className="w-4 h-4" />
                           <span>
-                            {mrpackLoading ? 'Gerando pacote...' : 'Baixar pacote .mrpack'}
+                            {mrpackLoading ? 'Gerando pacote FPS...' : `Baixar Turbo FPS (.mrpack · ${mobileMcVersion})`}
                           </span>
                         </button>
 
-                        {isIOSDevice ? (
-                          <button
-                            type="button"
-                            onClick={onOpenIOSGuide}
-                            className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.09] text-white text-xs sm:text-sm font-semibold cursor-pointer"
-                          >
-                            <span>Como adicionar no iPhone/iPad</span>
-                          </button>
-                        ) : (
-                          !pwaInstalled &&
-                          pwaInstallable && (
-                            <button
-                              type="button"
-                              onClick={onTriggerPwaInstall}
-                              className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.09] text-white text-xs sm:text-sm font-semibold cursor-pointer"
-                            >
-                              <Download className="w-4 h-4" />
-                              <span>Instalar atalho na tela inicial</span>
-                            </button>
-                          )
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyMobileJvm()}
+                          className="tntxk-btn-3d-pine inline-flex items-center gap-2 px-4 py-3 rounded-xl text-white text-xs sm:text-sm font-semibold cursor-pointer"
+                        >
+                          {copiedMobileJvm ? <Check className="w-4 h-4 text-emerald-300" /> : <Copy className="w-4 h-4" />}
+                          <span>{copiedMobileJvm ? 'Flags JVM copiadas!' : 'Copiar flags JVM'}</span>
+                        </button>
                       </div>
 
                       {mrpackError && (
                         <p className="text-xs text-rose-400">{mrpackError}</p>
                       )}
+
+                      {/* Official Android Engines */}
+                      <div className="pt-3 border-t border-white/[0.08] space-y-2.5">
+                        <div className="text-xs text-slate-300 leading-relaxed">
+                          O navegador do celular não consegue rodar os arquivos Java/OpenGL do Minecraft sozinho — por isso basta instalar <strong className="text-white">uma única vez</strong> um motor Android oficial abaixo e abrir o <span className="font-mono text-emerald-300">.mrpack</span> gerado pelo TnTxk:
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {MOBILE_ENGINES.map((eng) => (
+                            <a
+                              key={eng.id}
+                              href={eng.releaseUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-xs font-semibold text-white"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5 text-[#f0c980]" />
+                              <span>{eng.name} (APK oficial)</span>
+                            </a>
+                          ))}
+                        </div>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -1525,6 +1752,11 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
               {onEnterClassic && (
                 <button type="button" onClick={onEnterClassic} className="hover:text-white cursor-pointer">
                   Abrir TnTxk Clássico
+                </button>
+              )}
+              {onEnterMobile && (
+                <button type="button" onClick={onEnterMobile} className="hover:text-[#f0c980] cursor-pointer">
+                  Abrir TnTxk Celular
                 </button>
               )}
               <span className="font-mono text-slate-500 tabular-nums">

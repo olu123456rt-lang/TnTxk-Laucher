@@ -1,14 +1,23 @@
 {
-  "version": "2.3.24",
+  "version": "2.3.25",
   "releasedAt": "28/12/2026",
-  "title": "Atualização v2.3.24 — Exportação e Compartilhamento (.mrpack)",
-  "summary": "Agora você pode exportar qualquer instância pronta (mods, versão, configurações e ícone) em um único arquivo .mrpack para enviar aos amigos e restaurar em 1 clique no TnTxk Novo ou Clássico.",
+  "title": "Atualização v2.3.25 — TnTxk Celular & Turbo FPS",
+  "summary": "Nova edição dedicada TnTxk Celular (/celular) com interface para toque, instâncias sincronizadas e gerador Turbo FPS (.mrpack) pronto para MojoLauncher, Zalith Launcher 2 e PojavLauncher.",
   "highlights": [
-    "Exportação completa de instâncias em padrão aberto .mrpack com mods, versão, RAM/JVM, configurações e ícone personalizado.",
-    "Importação e restauração em 1 clique no TnTxk Novo (Biblioteca) e no TnTxk Clássico (Gerenciar Instalações).",
-    "Compatível com pacotes .mrpack do Modrinth, Prism, Zalith Launcher e PojavLauncher."
+    "Novo launcher dedicado em /celular com visual 3D + 2D de Natal, barra inferior para toque e instalação na tela inicial.",
+    "Motor Turbo FPS que gera .mrpack real com Sodium, Lithium, FerriteCore, Entity Culling, options.txt e sodium-options.json pré-ajustados.",
+    "Flags JVM otimizadas e recomendações de renderizador (Zink/LTW ou Holy GL4ES) por GPU e RAM do celular."
   ],
   "history": [
+    {
+      "version": "2.3.25",
+      "releasedAt": "28/12/2026",
+      "notes": [
+        "Lançamento do TnTxk Celular (/celular) com navegação inferior por toque, instâncias sincronizadas, motores e servidores.",
+        "Motor Turbo FPS (.mrpack) corrigido e expandido com 3 perfis (Ultra Leve, Equilibrado, Fluidez Máxima), suporte a 1.16.5–1.21.4 e overrides/options.txt + sodium-options.json.",
+        "Nova aba Baixar → Celular (Android) com gerador de flags JVM e links oficiais para MojoLauncher, Zalith Launcher 2 e PojavLauncher."
+      ]
+    },
     {
       "version": "2.3.24",
       "releasedAt": "28/12/2026",

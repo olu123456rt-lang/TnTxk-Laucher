@@ -48,7 +48,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   },
   {
     q: 'Como baixar e jogar no Android (Celular)?',
-    a: 'Na aba Baixar → Android você pode adicionar o atalho do TnTxk à tela inicial e baixar um pacote real .mrpack (Fabric 1.21.4 + Sodium, Lithium e FerriteCore) para importar direto no Zalith Launcher ou PojavLauncher.',
+    a: 'Abra o TnTxk Celular (/celular) ou vá em Baixar → Celular (Android). Lá você instala o app na tela inicial, escolhe o perfil Turbo FPS (Ultra Leve, Equilibrado ou Fluidez Máxima), gera o pacote .mrpack já otimizado (mods de FPS, options.txt, sodium-options.json e flags JVM) e abre no MojoLauncher, Zalith Launcher 2 ou PojavLauncher.',
   },
   {
     q: 'Os instaladores .bat do Windows são seguros?',
@@ -122,14 +122,14 @@ export const ROADMAP_ITEMS: RoadmapItem[] = [
   },
   {
     id: 'android-companion',
-    title: 'Aprimoramento dos pacotes Mobile (.mrpack)',
-    status: 'andamento',
-    versionOrEta: 'Em desenvolvimento',
+    title: 'TnTxk Celular & Motor Turbo FPS (.mrpack)',
+    status: 'lancado',
+    versionOrEta: 'v2.3.25 · Lançado',
     description:
-      'Permitir escolher presets de performance e shaders leves antes de exportar o arquivo .mrpack para Zalith Launcher e PojavLauncher.',
+      'Edição dedicada em /celular com perfis de desempenho, flags JVM por RAM/GPU e geração automática de .mrpack para MojoLauncher, Zalith Launcher 2 e PojavLauncher.',
     highlights: [
-      'Novas combinações de otimização para celulares com pouca RAM',
-      'Guias passo a passo direto dentro do painel de download',
+      '3 perfis prontos (Ultra Leve, Equilibrado e Fluidez Máxima) com options.txt e sodium-options.json pré-ajustados',
+      'Guias e links oficiais de APK para MojoLauncher, Zalith 2 e PojavLauncher',
     ],
   },
   {

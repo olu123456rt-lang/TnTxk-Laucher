@@ -306,14 +306,14 @@ async function startServer() {
     }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     return res.json({
-      version: '2.3.24',
+      version: '2.3.25',
       releasedAt: '28/12/2026',
-      title: 'TnTxk Launcher v2.3.24 — Exportação e Compartilhamento (.mrpack)',
-      summary: 'Exporte e importe instâncias completas (mods, versão, configurações e ícone) em arquivo .mrpack no TnTxk Novo e Clássico.',
+      title: 'TnTxk Launcher v2.3.25 — TnTxk Celular & Turbo FPS',
+      summary: 'Nova edição dedicada TnTxk Celular (/celular) com gerador Turbo FPS (.mrpack) e presets para MojoLauncher, Zalith Launcher 2 e PojavLauncher.',
       highlights: [
-        'Exportação completa de instâncias no padrão aberto .mrpack.',
-        'Restauração em 1 clique no TnTxk Novo e TnTxk Clássico.',
-        'Compatível com pacotes .mrpack do Modrinth.',
+        'Novo launcher mobile em /celular otimizado para toque e instalável na tela inicial.',
+        'Pacote .mrpack Turbo FPS com Sodium, Lithium, FerriteCore, Entity Culling, options.txt e sodium-options.json pré-ajustados.',
+        'Flags JVM e recomendações de renderizador (Zink/LTW/Holy GL4ES) por GPU e RAM do celular.',
       ],
       history: [],
     });
@@ -1015,14 +1015,159 @@ exec python3 "$ROOT_DIR/bridge.py"
   });
 
   app.post('/api/mobile/export-mrpack', async (req, res) => {
-    const body = req.body || {};
-    const instanceName = String(body.instanceName || 'TnTxk Mobile').trim();
-    const mcVersion = String(body.mcVersion || '1.21.4').trim();
-    const loader = String(body.loader || 'fabric').toLowerCase();
-    const loaderVersion = String(body.loaderVersion || '0.16.10').trim();
-    const perfProfile = body.perfProfile === 'equilibrado' ? 'equilibrado' : 'ultra_leve';
-    const mods = Array.isArray(body.mods) ? body.mods : [];
-    const skinBase64 = typeof body.skinBase64 === 'string' ? body.skinBase64 : '';
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    const rawInstanceName = String(body.instanceName || 'TnTxk Celular').trim().slice(0, 64);
+    const instanceName = rawInstanceName || 'TnTxk Celular';
+    const rawMcVersion = String(body.mcVersion || '1.21.4').trim();
+    const mcVersion = /^[0-9]+\.[0-9]+(?:\.[0-9]+)?$/.test(rawMcVersion) ? rawMcVersion : '1.21.4';
+    const allowedLoaders = new Set(['fabric', 'quilt', 'forge', 'neoforge', 'vanilla']);
+    const rawLoader = String(body.loader || 'fabric').toLowerCase();
+    const loader = allowedLoaders.has(rawLoader) ? rawLoader : 'fabric';
+    const loaderVersion = String(body.loaderVersion || (mcVersion.startsWith('1.21') ? '0.16.10' : '0.16.9'))
+      .trim()
+      .slice(0, 48);
+
+    const perfProfile: 'ultra_leve' | 'equilibrado' | 'max_fps' =
+      body.perfProfile === 'equilibrado'
+        ? 'equilibrado'
+        : body.perfProfile === 'max_fps'
+        ? 'max_fps'
+        : 'ultra_leve';
+    const targetEngine: 'mojolauncher' | 'zalith' | 'pojav' =
+      body.targetEngine === 'zalith'
+        ? 'zalith'
+        : body.targetEngine === 'pojav'
+        ? 'pojav'
+        : 'mojolauncher';
+    const gpuType: 'adreno' | 'mali' | 'other' =
+      body.gpuType === 'mali' ? 'mali' : body.gpuType === 'other' ? 'other' : 'adreno';
+    const deviceRamNum = Number(body.deviceRamGb);
+    const deviceRamGb = Number.isFinite(deviceRamNum)
+      ? Math.max(2, Math.min(16, Math.round(deviceRamNum)))
+      : 4;
+    const allocatedRamMb =
+      deviceRamGb <= 2 ? 1100 : deviceRamGb <= 3 ? 1536 : deviceRamGb <= 4 ? 2200 : deviceRamGb <= 6 ? 3200 : deviceRamGb <= 8 ? 4096 : 5120;
+    const minRamMb = Math.max(512, Math.round(allocatedRamMb * 0.5));
+    const resolutionScaleNum = Number(body.resolutionScale);
+    const resolutionScale =
+      resolutionScaleNum === 60 || resolutionScaleNum === 75 || resolutionScaleNum === 100
+        ? resolutionScaleNum
+        : perfProfile === 'ultra_leve'
+        ? 60
+        : perfProfile === 'equilibrado'
+        ? 75
+        : 100;
+    const recommendedRenderer =
+      gpuType === 'adreno'
+        ? 'Zink / LTW (OpenGL 4.x)'
+        : gpuType === 'mali'
+        ? 'Holy GL4ES / MobileGlues'
+        : 'Holy GL4ES';
+    const defaultJvmArgs = [
+      `-Xms${minRamMb}M`,
+      `-Xmx${allocatedRamMb}M`,
+      '-XX:+UseG1GC',
+      '-XX:+UnlockExperimentalVMOptions',
+      '-XX:+ParallelRefProcEnabled',
+      `-XX:MaxGCPauseMillis=${perfProfile === 'ultra_leve' ? 40 : 50}`,
+      '-XX:G1NewSizePercent=25',
+      '-XX:G1MaxNewSizePercent=40',
+      '-XX:G1HeapRegionSize=8M',
+      '-XX:G1ReservePercent=15',
+      '-XX:G1HeapWastePercent=5',
+      '-XX:G1MixedGCCountTarget=4',
+      '-XX:InitiatingHeapOccupancyPercent=20',
+      '-XX:+DisableExplicitGC',
+      '-XX:+UseStringDeduplication',
+      '-Dfml.ignoreInvalidMinecraftCertificates=true',
+    ].join(' ');
+    const jvmArgs =
+      typeof body.jvmArgs === 'string' && body.jvmArgs.trim().length > 0
+        ? body.jvmArgs.trim().slice(0, 1024)
+        : defaultJvmArgs;
+
+    const includeOptimizationStack = body.includeOptimizationStack !== false;
+    const optimizationSlugsByProfile: Record<'ultra_leve' | 'equilibrado' | 'max_fps', string[]> = {
+      ultra_leve: [
+        'fabric-api',
+        'sodium',
+        'lithium',
+        'ferrite-core',
+        'entityculling',
+        'immediatelyfast',
+        'modernfix',
+        'dynamic-fps',
+        'moreculling',
+        'enhanced-block-entities',
+      ],
+      equilibrado: [
+        'fabric-api',
+        'sodium',
+        'sodium-extra',
+        'lithium',
+        'ferrite-core',
+        'entityculling',
+        'immediatelyfast',
+        'modernfix',
+        'moreculling',
+      ],
+      max_fps: [
+        'fabric-api',
+        'sodium',
+        'sodium-extra',
+        'reeses-sodium-options',
+        'lithium',
+        'ferrite-core',
+        'entityculling',
+        'immediatelyfast',
+        'modernfix',
+        'dynamic-fps',
+      ],
+    };
+
+    interface MobileModCandidate {
+      slug: string;
+      kind: string;
+      name: string;
+    }
+    const rawMods: unknown[] = Array.isArray(body.mods) ? body.mods.slice(0, 32) : [];
+    const candidateMap = new Map<string, MobileModCandidate>();
+    for (const item of rawMods) {
+      if (!item || typeof item !== 'object') continue;
+      const m = item as Record<string, unknown>;
+      if (m.enabled === false) continue;
+      const slug = String(m.slug || '').trim().toLowerCase().slice(0, 96);
+      if (!slug || !/^[a-z0-9_-]+$/.test(slug)) continue;
+      const kind = String(m.kind || 'mod');
+      candidateMap.set(slug, {
+        slug,
+        kind:
+          kind === 'shader' || kind === 'resourcepack' || kind === 'datapack' ? kind : 'mod',
+        name: String(m.name || slug).trim().slice(0, 96),
+      });
+    }
+    if (includeOptimizationStack && loader === 'fabric') {
+      for (const slug of optimizationSlugsByProfile[perfProfile]) {
+        if (!candidateMap.has(slug)) {
+          candidateMap.set(slug, { slug, kind: 'mod', name: slug });
+        }
+      }
+    }
+
+    const skinBase64 = typeof body.skinBase64 === 'string' ? body.skinBase64.trim() : '';
+    const allowedCdnHosts = new Set([
+      'cdn.modrinth.com',
+      'edge.forgecdn.net',
+      'mediafilez.forgecdn.net',
+    ]);
+    const isAllowedCdnUrl = (rawUrl: unknown): boolean => {
+      try {
+        const parsed = new URL(String(rawUrl || ''));
+        return parsed.protocol === 'https:' && allowedCdnHosts.has(parsed.hostname.toLowerCase());
+      } catch {
+        return false;
+      }
+    };
 
     const files: Array<{
       path: string;
@@ -1030,37 +1175,44 @@ exec python3 "$ROOT_DIR/bridge.py"
       downloads: string[];
       fileSize: number;
     }> = [];
+    const resolvedSlugs: string[] = [];
 
     await Promise.all(
-      mods.slice(0, 24).map(async (m: { slug?: string; kind?: string }) => {
-        const slug = String(m?.slug || '').trim();
-        if (!slug) return;
-        const kind = String(m?.kind || 'mod');
+      Array.from(candidateMap.values()).slice(0, 28).map(async (m) => {
         const folder =
-          kind === 'shader'
+          m.kind === 'shader'
             ? 'shaderpacks'
-            : kind === 'resourcepack'
+            : m.kind === 'resourcepack'
             ? 'resourcepacks'
-            : kind === 'datapack'
+            : m.kind === 'datapack'
             ? 'datapacks'
             : 'mods';
         try {
+          const loaderQuery =
+            m.kind === 'mod' && (loader === 'fabric' || loader === 'quilt' || loader === 'forge' || loader === 'neoforge')
+              ? `&loaders=${encodeURIComponent(JSON.stringify([loader]))}`
+              : '';
           let resp = await fetch(
-            `https://api.modrinth.com/v2/project/${encodeURIComponent(slug)}/version?game_versions=${encodeURIComponent(JSON.stringify([mcVersion]))}`,
-            { headers: { 'User-Agent': 'TnTxkLauncher/1.0' }, signal: AbortSignal.timeout(3500) }
+            `https://api.modrinth.com/v2/project/${encodeURIComponent(m.slug)}/version?game_versions=${encodeURIComponent(JSON.stringify([mcVersion]))}${loaderQuery}`,
+            { headers: { 'User-Agent': 'TnTxkLauncher/2.3.25' }, signal: AbortSignal.timeout(4000) }
           );
           let list = resp.ok ? await resp.json() : [];
           if (!Array.isArray(list) || list.length === 0) {
+            if (m.kind === 'mod' && loader !== 'vanilla') {
+              // Strictly skip incompatible versions so mobile never crashes on launch
+              return;
+            }
             resp = await fetch(
-              `https://api.modrinth.com/v2/project/${encodeURIComponent(slug)}/version`,
-              { headers: { 'User-Agent': 'TnTxkLauncher/1.0' }, signal: AbortSignal.timeout(3500) }
+              `https://api.modrinth.com/v2/project/${encodeURIComponent(m.slug)}/version`,
+              { headers: { 'User-Agent': 'TnTxkLauncher/2.3.25' }, signal: AbortSignal.timeout(4000) }
             );
             list = resp.ok ? await resp.json() : [];
           }
           const f0 = list?.[0]?.files?.[0];
-          if (f0?.url && f0?.filename) {
+          const cleanName = String(f0?.filename || '').replace(/[/\\]/g, '').slice(0, 140);
+          if (cleanName && f0?.url && isAllowedCdnUrl(f0.url)) {
             files.push({
-              path: `${folder}/${f0.filename}`,
+              path: `${folder}/${cleanName}`,
               hashes: {
                 ...(f0.hashes?.sha1 ? { sha1: String(f0.hashes.sha1) } : {}),
                 ...(f0.hashes?.sha512 ? { sha512: String(f0.hashes.sha512) } : {}),
@@ -1068,9 +1220,10 @@ exec python3 "$ROOT_DIR/bridge.py"
               downloads: [String(f0.url)],
               fileSize: Number(f0.size || 0),
             });
+            resolvedSlugs.push(m.slug);
           }
         } catch {
-          // skip failed mod
+          // skip unreachable mod safely
         }
       })
     );
@@ -1078,65 +1231,156 @@ exec python3 "$ROOT_DIR/bridge.py"
     const dependencies: Record<string, string> = { minecraft: mcVersion };
     if (loader === 'fabric' && loaderVersion && loaderVersion !== 'Oficial') {
       dependencies['fabric-loader'] = loaderVersion;
-    } else if (loader === 'neoforge' && loaderVersion) {
+    } else if (loader === 'quilt' && loaderVersion && loaderVersion !== 'Oficial') {
+      dependencies['quilt-loader'] = loaderVersion;
+    } else if (loader === 'neoforge' && loaderVersion && loaderVersion !== 'Oficial') {
       dependencies.neoforge = loaderVersion;
-    } else if (loader === 'forge' && loaderVersion) {
+    } else if (loader === 'forge' && loaderVersion && loaderVersion !== 'Oficial') {
       dependencies.forge = loaderVersion;
     }
+
+    const profileLabel =
+      perfProfile === 'ultra_leve'
+        ? 'Ultra Leve'
+        : perfProfile === 'equilibrado'
+        ? 'Equilibrado'
+        : 'Fluidez Máxima';
 
     const mrIndex = {
       formatVersion: 1,
       game: 'minecraft',
-      versionId: `${mcVersion}-tntxk-mobile`,
-      name: `${instanceName} (TnTxk Mobile)`,
-      summary: 'Pacote otimizado para Celular pelo TnTxk Launcher (Criador: luigifgiko)',
+      versionId: `${mcVersion}-tntxk-mobile-${perfProfile}`,
+      name: `${instanceName} (TnTxk Celular · ${profileLabel})`,
+      summary: `Pacote Turbo FPS para ${targetEngine === 'mojolauncher' ? 'MojoLauncher' : targetEngine === 'zalith' ? 'Zalith Launcher 2' : 'PojavLauncher'} pelo TnTxk Launcher (Criador: luigifgiko).`,
       dependencies,
       files,
     };
 
-    const renderDist = perfProfile === 'ultra_leve' ? 4 : 6;
-    const simDist = perfProfile === 'ultra_leve' ? 3 : 4;
-    const maxFps = perfProfile === 'ultra_leve' ? 45 : 60;
+    const renderDist = perfProfile === 'ultra_leve' ? 4 : perfProfile === 'equilibrado' ? 6 : 8;
+    const simDist = perfProfile === 'ultra_leve' ? 3 : perfProfile === 'equilibrado' ? 4 : 5;
+    const entityDist = perfProfile === 'ultra_leve' ? 0.65 : perfProfile === 'equilibrado' ? 0.85 : 1.0;
+    const maxFps = perfProfile === 'ultra_leve' ? 120 : perfProfile === 'equilibrado' ? 160 : 260;
+    const particles = perfProfile === 'ultra_leve' ? 2 : 1;
+    const hasSkinPack = Boolean(skinBase64 && skinBase64.length <= 2_800_000);
+
     const optionsTxt = [
       `renderDistance:${renderDist}`,
       `simulationDistance:${simDist}`,
-      'entityDistanceScaling:0.75',
+      `entityDistanceScaling:${entityDist}`,
       `maxFps:${maxFps}`,
       'enableVsync:false',
+      'graphicsMode:0',
       'fancyGraphics:false',
       'ao:0',
-      'particles:2',
+      `particles:${particles}`,
       'renderClouds:false',
       'entityShadows:false',
       'mipmapLevels:0',
-      'biomeBlendRadius:1',
+      `biomeBlendRadius:${perfProfile === 'ultra_leve' ? 0 : 1}`,
       'guiScale:3',
+      'bobView:false',
       'lang:pt_br',
-      skinBase64 ? 'resourcePacks:["vanilla","file/tntxk_skin_pack.zip"]' : 'resourcePacks:["vanilla"]',
+      'onboardAccessibility:false',
+      'tutorialStep:none',
+      hasSkinPack ? 'resourcePacks:["vanilla","file/tntxk_skin_pack.zip"]' : 'resourcePacks:["vanilla"]',
     ].join('\n');
+
+    const sodiumOptions = {
+      quality: {
+        weather_quality: 'FAST',
+        leaves_quality: 'FAST',
+        enable_vignette: false,
+      },
+      advanced: {
+        enable_memory_tracing: false,
+        use_advanced_staging_buffers: true,
+        cpu_render_ahead_limit: perfProfile === 'ultra_leve' ? 3 : 2,
+      },
+      performance: {
+        chunk_builder_threads: 0,
+        always_defer_chunk_updates_v2: true,
+        animate_only_visible_textures: true,
+        use_entity_culling: true,
+        use_fog_occlusion: true,
+        use_block_face_culling: true,
+        use_no_error_g_l_context: true,
+      },
+      notifications: {
+        has_cleared_donation_button: true,
+        has_seen_donation_prompt: true,
+      },
+    };
+
+    const mobileProfileJson = {
+      schema: 'tntxk-mobile-v1',
+      createdBy: 'TnTxk Launcher v2.3.25',
+      creator: 'luigifgiko',
+      targetEngine,
+      perfProfile,
+      gpuType,
+      recommendedRenderer,
+      deviceRamGb,
+      allocatedRamMb,
+      resolutionScale,
+      jvmArgs,
+      mcVersion,
+      loader,
+      loaderVersion,
+      resolvedMods: resolvedSlugs,
+    };
+
+    const tntxkInstanceMeta = {
+      schema: 'tntxk-instance-v1',
+      exportedAt: new Date().toISOString(),
+      name: `${instanceName} (Celular)`,
+      mcVersion,
+      loader,
+      loaderVersion,
+      ramMb: allocatedRamMb,
+      jvmArgs,
+      iconId: 'grass',
+      mods: Array.from(candidateMap.values()).map((c, idx) => ({
+        id: `mob-mod-${idx + 1}`,
+        name: c.name,
+        fileName: `${c.slug}.jar`,
+        version: mcVersion,
+        author: 'Modrinth',
+        enabled: true,
+        source: 'catalog',
+        sizeKb: 0,
+        description: 'Otimização Turbo FPS para celular',
+        kind: c.kind,
+        slug: c.slug,
+      })),
+    };
 
     const zipEntries: Array<{ name: string; data: Buffer }> = [
       { name: 'modrinth.index.json', data: Buffer.from(JSON.stringify(mrIndex, null, 2), 'utf8') },
       { name: 'overrides/options.txt', data: Buffer.from(optionsTxt, 'utf8') },
+      { name: 'overrides/config/sodium-options.json', data: Buffer.from(JSON.stringify(sodiumOptions, null, 2), 'utf8') },
+      { name: 'overrides/tntxk-mobile-profile.json', data: Buffer.from(JSON.stringify(mobileProfileJson, null, 2), 'utf8') },
+      { name: 'overrides/tntxk-instance.json', data: Buffer.from(JSON.stringify(tntxkInstanceMeta, null, 2), 'utf8') },
     ];
 
-    if (skinBase64) {
+    if (hasSkinPack) {
       try {
         const skinBytes = Buffer.from(skinBase64, 'base64');
-        const skinZip = createZipBuffer([
-          {
-            name: 'pack.mcmeta',
-            data: Buffer.from(
-              JSON.stringify({ pack: { pack_format: 34, description: 'TnTxk Skin Mobile' } }),
-              'utf8'
-            ),
-          },
-          { name: 'assets/minecraft/textures/entity/steve.png', data: skinBytes },
-          { name: 'assets/minecraft/textures/entity/alex.png', data: skinBytes },
-          { name: 'assets/minecraft/textures/entity/player/wide/steve.png', data: skinBytes },
-          { name: 'assets/minecraft/textures/entity/player/slim/alex.png', data: skinBytes },
-        ]);
-        zipEntries.push({ name: 'overrides/resourcepacks/tntxk_skin_pack.zip', data: skinZip });
+        if (skinBytes.length > 0 && skinBytes.length <= 2 * 1024 * 1024) {
+          const skinZip = createZipBuffer([
+            {
+              name: 'pack.mcmeta',
+              data: Buffer.from(
+                JSON.stringify({ pack: { pack_format: 34, description: 'TnTxk Skin Mobile' } }),
+                'utf8'
+              ),
+            },
+            { name: 'assets/minecraft/textures/entity/steve.png', data: skinBytes },
+            { name: 'assets/minecraft/textures/entity/alex.png', data: skinBytes },
+            { name: 'assets/minecraft/textures/entity/player/wide/steve.png', data: skinBytes },
+            { name: 'assets/minecraft/textures/entity/player/slim/alex.png', data: skinBytes },
+          ]);
+          zipEntries.push({ name: 'overrides/resourcepacks/tntxk_skin_pack.zip', data: skinZip });
+        }
       } catch {
         // ignore invalid base64
       }
@@ -1147,9 +1391,11 @@ exec python3 "$ROOT_DIR/bridge.py"
       instanceName
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '') || 'tntxk-mobile';
+        .replace(/^-+|-+$/g, '') || 'tntxk-celular';
     res.setHeader('Content-Type', 'application/x-modrinth-modpack+zip');
-    res.setHeader('Content-Disposition', `attachment; filename="TnTxk-${safeSlug}.mrpack"`);
+    res.setHeader('Content-Disposition', `attachment; filename="TnTxk-Celular-${safeSlug}.mrpack"`);
+    res.setHeader('X-TnTxk-Resolved-Files', String(files.length));
+    res.setHeader('X-TnTxk-Profile', perfProfile);
     res.send(mrpackBuf);
   });
 
@@ -1404,13 +1650,13 @@ exec python3 "$ROOT_DIR/bridge.py"
               : '';
           let resp = await fetch(
             `https://api.modrinth.com/v2/project/${encodeURIComponent(slug)}/version?game_versions=${encodeURIComponent(JSON.stringify([mcVersion]))}${loaderFilter}`,
-            { headers: { 'User-Agent': 'TnTxkLauncher/2.3.24' }, signal: AbortSignal.timeout(3500) }
+            { headers: { 'User-Agent': 'TnTxkLauncher/2.3.25' }, signal: AbortSignal.timeout(3500) }
           );
           let list = resp.ok ? await resp.json() : [];
           if (!Array.isArray(list) || list.length === 0) {
             resp = await fetch(
               `https://api.modrinth.com/v2/project/${encodeURIComponent(slug)}/version`,
-              { headers: { 'User-Agent': 'TnTxkLauncher/2.3.24' }, signal: AbortSignal.timeout(3500) }
+              { headers: { 'User-Agent': 'TnTxkLauncher/2.3.25' }, signal: AbortSignal.timeout(3500) }
             );
             list = resp.ok ? await resp.json() : [];
           }
