@@ -306,14 +306,14 @@ async function startServer() {
     }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     return res.json({
-      version: '2.3.22',
+      version: '2.3.23',
       releasedAt: '28/12/2026',
-      title: 'TnTxk Launcher v2.3.22 — Launcher Inteiro em 3D + 2D de Natal',
-      summary: 'Visual híbrido 3D + 2D de Natal aplicado em todas as abas, cards, botões, menus e modais do launcher.',
+      title: 'TnTxk Launcher v2.3.23 — Site Oficial em 3D + 2D de Natal',
+      summary: 'Launcher e site oficial (/download) unificados no visual 3D + 2D de Natal com paralaxe, botões em relevo e cards inclináveis.',
       highlights: [
-        'Todas as abas e modais unificados em 3D + 2D de Natal.',
-        'Botões com relevo 3D tátil e cards com inclinação suave.',
-        'Vila nevada em paralaxe, luzinhas e neve animada.',
+        'Site oficial (/download) inteiro em 3D + 2D de Natal.',
+        'Prévia das duas edições em janela 3D flutuante com vila nevada.',
+        'Botões táteis e cards inclináveis em todas as abas.',
       ],
       history: [],
     });

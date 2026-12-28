@@ -1,14 +1,23 @@
 {
-  "version": "2.3.22",
+  "version": "2.3.23",
   "releasedAt": "28/12/2026",
-  "title": "Atualização v2.3.22 — Launcher Inteiro em 3D + 2D de Natal",
-  "summary": "O visual híbrido 3D + 2D de Natal agora vale para o launcher inteiro: Início, Conteúdo, Servidores, Skins, Biblioteca, Console, Java, barra lateral, menus e modais.",
+  "title": "Atualização v2.3.23 — Site Oficial em 3D + 2D de Natal",
+  "summary": "O site oficial (/download) agora acompanha o launcher no visual híbrido 3D + 2D de Natal: capa com paralaxe, prévia interativa flutuante em 3D, botões em relevo, cards inclináveis e subpáginas unificadas.",
   "highlights": [
-    "Todas as abas, cards, botões e campos unificados no visual 3D + 2D de Natal (pinheiro, vermelho carmesim e dourado).",
-    "Botões principais e secundários com relevo 3D tátil, modais em vidro fosco elevado e campos com profundidade interna.",
-    "Cards da Biblioteca, Conteúdo, Servidores e Java com inclinação 3D suave ao passar o mouse."
+    "Site oficial (/download) inteiro com relevo 3D + 2D de Natal, cabeçalho em vidro fosco e luzinhas piscando.",
+    "Vila nevada do topo com paralaxe suave e prévia das edições Novo/Clássico em janela 3D flutuante.",
+    "Botões de download (vermelho e esmeralda) com relevo 3D tátil e cards inclináveis em Início, Baixar, Novidades, Roteiro, Servidores e Blog."
   ],
   "history": [
+    {
+      "version": "2.3.23",
+      "releasedAt": "28/12/2026",
+      "notes": [
+        "Site oficial (/download) atualizado para o mesmo visual 3D + 2D de Natal do launcher.",
+        "Prévia das edições Novo e Clássico em moldura 3D flutuante com vila nevada no fundo.",
+        "Todas as abas do site (Início, Baixar, Novidades, Roteiro, Servidores e Blog) com botões 3D táteis e cards inclináveis."
+      ]
+    },
     {
       "version": "2.3.22",
       "releasedAt": "28/12/2026",

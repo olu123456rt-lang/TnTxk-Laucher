@@ -16,6 +16,7 @@ import {
 import { TnTxkLogo } from '../TnTxkLogo';
 
 const CLASSIC_BG = '/src/assets/images/classic_launcher_bg_1797858639925.jpg';
+const CHRISTMAS_PREVIEW_BG = '/src/assets/images/christmas_hero_bg_1798368075764.jpg';
 
 interface LauncherPreviewFrameProps {
   version: string;
@@ -45,9 +46,9 @@ export const LauncherPreviewFrame: React.FC<LauncherPreviewFrameProps> = ({
             role="tab"
             aria-selected={previewMode === 'modern'}
             onClick={() => setPreviewMode('modern')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
               previewMode === 'modern'
-                ? 'bg-[#b91c1c] text-white'
+                ? 'tntxk-btn-3d text-white'
                 : 'text-slate-300 hover:text-white'
             }`}
           >
@@ -58,9 +59,9 @@ export const LauncherPreviewFrame: React.FC<LauncherPreviewFrameProps> = ({
             role="tab"
             aria-selected={previewMode === 'classic'}
             onClick={() => setPreviewMode('classic')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
               previewMode === 'classic'
-                ? 'bg-[#166534] text-white'
+                ? 'tntxk-btn-3d-emerald text-white'
                 : 'text-slate-300 hover:text-white'
             }`}
           >
@@ -93,8 +94,8 @@ export const LauncherPreviewFrame: React.FC<LauncherPreviewFrameProps> = ({
         </div>
       </div>
 
-      {/* Framed Mockup Window */}
-      <div className="relative rounded-2xl border border-amber-200/15 bg-[#0a1210] overflow-hidden shadow-[0_24px_80px_-24px_rgba(0,0,0,0.92)]">
+      {/* Framed 3D+2D Mockup Window */}
+      <div className="tntxk-preview-3d relative rounded-2xl border border-amber-200/20 bg-[#0a1210] overflow-hidden">
         {/* Subtle window chrome */}
         <div className="h-9 px-4 border-b border-white/[0.08] bg-[#0e1715] flex items-center justify-between gap-4">
           <div className="flex items-center gap-2 min-w-0">
@@ -113,62 +114,69 @@ export const LauncherPreviewFrame: React.FC<LauncherPreviewFrameProps> = ({
         </div>
 
         {previewMode === 'modern' ? (
-          <div className="grid grid-cols-[52px_1fr] md:grid-cols-[56px_1fr_210px] min-h-[340px] sm:min-h-[380px] bg-[#080f0e]">
+          <div className="relative grid grid-cols-[52px_1fr] md:grid-cols-[56px_1fr_210px] min-h-[340px] sm:min-h-[380px] bg-[#07110e] overflow-hidden">
+            <img
+              src={CHRISTMAS_PREVIEW_BG}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-28"
+            />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#07110e]/65 via-[#07110e]/55 to-[#060e0c]/88" />
             {/* Left Icon Rail */}
-            <div className="border-r border-white/[0.07] bg-[#0b1311] py-4 flex flex-col items-center justify-between">
+            <div className="relative z-10 border-r border-amber-200/12 bg-[#0b1915]/78 backdrop-blur-sm py-4 flex flex-col items-center justify-between">
               <div className="flex flex-col items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-[#b91c1c]/25 border border-[#dc2626]/50 flex items-center justify-center text-[#f0c980]">
+                <div className="w-8 h-8 rounded-lg tntxk-btn-3d flex items-center justify-center text-white">
                   <Compass className="w-4 h-4" />
                 </div>
-                <div className="w-8 h-8 rounded-lg text-slate-400 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-lg text-slate-300 flex items-center justify-center">
                   <Box className="w-4 h-4" />
                 </div>
-                <div className="w-8 h-8 rounded-lg text-slate-400 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-lg text-slate-300 flex items-center justify-center">
                   <Globe className="w-4 h-4" />
                 </div>
-                <div className="w-8 h-8 rounded-lg text-slate-400 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-lg text-slate-300 flex items-center justify-center">
                   <Shirt className="w-4 h-4" />
                 </div>
-                <div className="w-8 h-8 rounded-lg text-slate-400 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-lg text-slate-300 flex items-center justify-center">
                   <Terminal className="w-4 h-4" />
                 </div>
-                <div className="w-8 h-8 rounded-lg border border-dashed border-white/15 text-slate-500 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-lg border border-dashed border-amber-200/25 text-amber-100/70 flex items-center justify-center">
                   <Plus className="w-3.5 h-3.5" />
                 </div>
               </div>
-              <Settings className="w-4 h-4 text-slate-500" />
+              <Settings className="w-4 h-4 text-slate-400" />
             </div>
 
             {/* Center Panel */}
-            <div className="p-5 sm:p-6 flex flex-col gap-5">
-              <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] pb-3">
-                <div className="flex items-center gap-4 text-[11px] font-medium text-slate-400">
-                  <span className="text-white font-semibold">Início</span>
+            <div className="relative z-10 p-5 sm:p-6 flex flex-col gap-5">
+              <div className="flex items-center justify-between gap-3 border-b border-amber-200/12 pb-3">
+                <div className="flex items-center gap-4 text-[11px] font-medium text-slate-300">
+                  <span className="text-amber-100 font-semibold">Início</span>
                   <span className="hidden sm:inline">Conteúdo</span>
                   <span className="hidden sm:inline">Servidores</span>
                   <span className="hidden sm:inline">Skins</span>
                 </div>
-                <span className="text-[11px] font-mono text-slate-400">Criador: luigifgiko</span>
+                <span className="text-[11px] font-mono text-slate-300">Criador: luigifgiko</span>
               </div>
 
-              <div className="rounded-xl border border-amber-200/15 bg-gradient-to-br from-[#191614] via-[#101916] to-[#0b1311] p-5 flex flex-col justify-between gap-5">
+              <div className="rounded-xl border border-amber-200/22 bg-gradient-to-br from-[#0e201b]/88 via-[#0a1713]/82 to-[#1f1010]/85 backdrop-blur-sm p-5 flex flex-col justify-between gap-5 shadow-[inset_0_1px_0_rgba(255,244,214,0.2),0_18px_36px_-18px_rgba(0,0,0,0.9)]">
                 <div className="space-y-2">
-                  <div className="text-[11px] font-mono text-[#f0c980]">
+                  <div className="text-[11px] font-mono text-[#f5d28a]">
                     Instância ativa · Fabric 1.21.11
                   </div>
                   <div className="font-display text-xl sm:text-2xl font-bold text-white tracking-tight">
                     Survival de Natal com Amigos
                   </div>
-                  <p className="text-xs text-slate-300/80 max-w-md leading-relaxed">
+                  <p className="text-xs text-slate-200/85 max-w-md leading-relaxed">
                     Java automático · Sodium, Lithium e e4mc prontos para jogar na neve em LAN ou servidor.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <div className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#b91c1c] text-white text-xs font-bold">
+                  <div className="tntxk-btn-3d inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white text-xs font-bold">
                     <Play className="w-3.5 h-3.5 fill-current" />
                     Jogar agora
                   </div>
-                  <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/[0.05] border border-white/[0.08] text-slate-200 text-xs font-medium">
+                  <div className="tntxk-btn-3d-pine inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-slate-100 text-xs font-medium">
                     <FolderOpen className="w-3.5 h-3.5" />
                     Pasta da instância
                   </div>
@@ -198,7 +206,7 @@ export const LauncherPreviewFrame: React.FC<LauncherPreviewFrameProps> = ({
             </div>
 
             {/* Right Quick Column */}
-            <div className="hidden md:flex flex-col gap-3 p-4 border-l border-white/[0.07] bg-[#0b1311]">
+            <div className="relative z-10 hidden md:flex flex-col gap-3 p-4 border-l border-amber-200/12 bg-[#0b1915]/78 backdrop-blur-sm">
               <div className="text-[11px] font-semibold text-slate-300">Instalações recentes</div>
               {[
                 { name: 'Survival 1.21.11', meta: 'Fabric · Java 21', active: true },

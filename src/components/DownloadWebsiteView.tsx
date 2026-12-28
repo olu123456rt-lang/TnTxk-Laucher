@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -176,6 +176,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
   const [snowEnabled, setSnowEnabled] = useState(true);
   const [heroBgFailed, setHeroBgFailed] = useState(false);
   const [ctaBgFailed, setCtaBgFailed] = useState(false);
+  const heroParallaxRef = useRef<HTMLImageElement | null>(null);
 
   const [latestRelease, setLatestRelease] = useState<AppVersionInfo>({
     version: CURRENT_APP_VERSION,
@@ -421,7 +422,15 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
   const roadmapPreview = ROADMAP_ITEMS.slice(0, 5);
 
   return (
-    <div className="min-h-screen bg-[#07110e] text-[#f4f6f5] flex flex-col selection:bg-[#b91c1c]/45 selection:text-white relative overflow-x-clip">
+    <div
+      onPointerMove={(e) => {
+        if (e.pointerType === 'touch' || !heroParallaxRef.current) return;
+        const nx = (e.clientX / Math.max(window.innerWidth, 1) - 0.5) * -16;
+        const ny = (e.clientY / Math.max(window.innerHeight, 1) - 0.5) * -10;
+        heroParallaxRef.current.style.transform = `scale(1.08) translate3d(${nx}px, ${ny}px, 0)`;
+      }}
+      className="tntxk-site-3d min-h-screen bg-[#07110e] text-[#f4f6f5] flex flex-col selection:bg-[#b91c1c]/45 selection:text-white relative overflow-x-clip"
+    >
       {/* Winter Pine, Crimson & Warm Lantern Ambient Glows */}
       <div
         aria-hidden="true"
@@ -478,10 +487,10 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => navigateTab(item.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all cursor-pointer ${
                     isActive
-                      ? 'bg-white/[0.1] text-white'
-                      : 'text-slate-300/80 hover:text-white hover:bg-white/[0.05]'
+                      ? 'tntxk-btn-3d-pine text-amber-100 font-semibold'
+                      : 'text-slate-300/80 hover:text-white hover:bg-white/[0.06]'
                   }`}
                 >
                   {item.label}
@@ -504,7 +513,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
             <button
               type="button"
               onClick={() => navigateTab('baixar')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#b91c1c] hover:bg-[#991b1b] text-white text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer"
+              className="tntxk-btn-3d inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-white text-xs font-semibold whitespace-nowrap cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Baixar</span>
@@ -660,11 +669,13 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
             <section className="relative overflow-hidden border-b border-amber-200/15">
               {!heroBgFailed ? (
                 <img
+                  ref={heroParallaxRef}
                   src={CHRISTMAS_HERO_BG}
                   alt="Vila nevada em estilo voxel com árvore de Natal iluminada"
                   referrerPolicy="no-referrer"
                   onError={() => setHeroBgFailed(true)}
-                  className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center opacity-85"
+                  className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center opacity-85 will-change-transform transition-transform duration-300 ease-out"
+                  style={{ transform: 'scale(1.08) translate3d(0px, 0px, 0)' }}
                 />
               ) : (
                 <div
@@ -678,7 +689,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
               />
 
               <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-16 sm:pt-24 pb-16 sm:pb-20">
-                <div className="max-w-3xl mx-auto text-center space-y-6">
+                <div className="tntxk-3d-enter max-w-3xl mx-auto text-center space-y-6">
                   <button
                     type="button"
                     onClick={() => navigateTab('novidades')}
@@ -706,7 +717,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                     <button
                       type="button"
                       onClick={() => navigateTab('baixar')}
-                      className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#b91c1c] hover:bg-[#991b1b] text-white text-sm font-semibold transition-colors shadow-[0_8px_28px_-8px_rgba(185,28,28,0.65)] cursor-pointer"
+                      className="tntxk-btn-3d inline-flex items-center gap-2 px-6 py-3 rounded-xl text-white text-sm font-semibold cursor-pointer"
                     >
                       <Download className="w-4 h-4" />
                       <span>Baixar agora</span>
@@ -715,7 +726,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                       <button
                         type="button"
                         onClick={onEnterClassic}
-                        className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#0c1412]/85 hover:bg-[#14221e] border border-amber-200/20 text-white text-sm font-semibold backdrop-blur-sm transition-colors cursor-pointer"
+                        className="tntxk-btn-3d-pine inline-flex items-center gap-2 px-5 py-3 rounded-xl text-white text-sm font-semibold cursor-pointer"
                       >
                         <span>Abrir edição Clássica</span>
                         <ArrowUpRight className="w-4 h-4 text-[#f0c980]" />
@@ -724,7 +735,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                       <button
                         type="button"
                         onClick={() => navigateTab('servidores')}
-                        className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#0c1412]/85 hover:bg-[#14221e] border border-amber-200/20 text-white text-sm font-semibold backdrop-blur-sm transition-colors cursor-pointer"
+                        className="tntxk-btn-3d-pine inline-flex items-center gap-2 px-5 py-3 rounded-xl text-white text-sm font-semibold cursor-pointer"
                       >
                         <span>Explorar servidores</span>
                       </button>
@@ -736,8 +747,8 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                   </div>
                 </div>
 
-                {/* Interactive Dual-Edition Preview Frame */}
-                <div className="mt-12 sm:mt-16 max-w-5xl mx-auto">
+                {/* Interactive Dual-Edition 3D+2D Preview Frame */}
+                <div className="tntxk-3d-stage mt-12 sm:mt-16 max-w-5xl mx-auto">
                   <LauncherPreviewFrame
                     version={activeVersion}
                     onOpenModern={onEnterLauncher}
@@ -758,9 +769,9 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                 </h2>
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <div className="tntxk-3d-stage grid grid-cols-1 lg:grid-cols-12 gap-5">
                 {/* Wide Marquee Card: Modloaders */}
-                <div className="lg:col-span-7 p-6 sm:p-8 rounded-2xl bg-[#0c1412] border border-white/[0.08] flex flex-col justify-between gap-6">
+                <div className="tntxk-3d-card lg:col-span-7 p-6 sm:p-8 rounded-2xl bg-[#0c1412] border border-white/[0.08] flex flex-col justify-between gap-6">
                   <div className="space-y-2.5">
                     <h3 className="font-display text-xl sm:text-2xl font-bold text-white">
                       Modloaders embutidos
@@ -785,9 +796,9 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                             role="tab"
                             aria-selected={selected}
                             onClick={() => setSelectedLoaderId(loader.id)}
-                            className={`px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                            className={`px-3.5 py-2 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
                               selected
-                                ? 'bg-[#b91c1c]/25 border-[#dc2626]/55 text-white'
+                                ? 'tntxk-btn-3d text-white'
                                 : 'bg-white/[0.03] border-white/[0.08] text-slate-300 hover:text-white'
                             }`}
                           >
@@ -797,7 +808,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                       })}
                     </div>
 
-                    <div className="p-4 rounded-xl bg-[#070d0c] border border-white/[0.07] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="p-4 rounded-xl bg-[#070d0c] border border-white/[0.07] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[inset_0_2px_6px_rgba(0,0,0,0.45)]">
                       <div className="space-y-1">
                         <div className="text-sm font-semibold text-white">{activeLoader.name}</div>
                         <div className="text-xs text-slate-400 leading-relaxed">
@@ -813,7 +824,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
 
                 {/* Stacked Companion Cards */}
                 <div className="lg:col-span-5 grid grid-cols-1 gap-5">
-                  <div className="p-6 rounded-2xl bg-[#0c1412] border border-white/[0.08] space-y-2.5">
+                  <div className="tntxk-3d-card p-6 rounded-2xl bg-[#0c1412] border border-white/[0.08] space-y-2.5">
                     <Package className="w-5 h-5 text-[#f0c980]" />
                     <h3 className="font-display text-lg font-bold text-white">
                       Modpacks em 1 clique
@@ -823,7 +834,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                     </p>
                   </div>
 
-                  <div className="p-6 rounded-2xl bg-[#0c1412] border border-white/[0.08] space-y-2.5">
+                  <div className="tntxk-3d-card p-6 rounded-2xl bg-[#0c1412] border border-white/[0.08] space-y-2.5">
                     <Cpu className="w-5 h-5 text-emerald-400" />
                     <h3 className="font-display text-lg font-bold text-white">
                       Java automático com reparo
@@ -847,15 +858,15 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                 </h2>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="tntxk-3d-stage grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {FEATURE_GRID_ITEMS.map((feat) => {
                   const Icon = FEATURE_ICON_MAP[feat.id];
                   return (
                     <div
                       key={feat.id}
-                      className="p-5 rounded-2xl bg-[#0c1412] border border-white/[0.07] space-y-3"
+                      className="tntxk-3d-card p-5 rounded-2xl bg-[#0c1412] border border-white/[0.07] space-y-3"
                     >
-                      <div className="w-9 h-9 rounded-lg bg-white/[0.05] border border-amber-200/15 flex items-center justify-center text-[#f0c980]">
+                      <div className="w-9 h-9 rounded-lg bg-gradient-to-b from-white/[0.09] to-white/[0.03] border border-amber-200/20 shadow-[inset_0_1px_0_rgba(255,244,214,0.2),0_4px_10px_-4px_rgba(0,0,0,0.7)] flex items-center justify-center text-[#f0c980]">
                         <Icon className="w-4 h-4" />
                       </div>
                       <h3 className="font-display text-base font-bold text-white">{feat.title}</h3>
@@ -923,7 +934,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                     alt="Estrada iluminada com postes e pinheiros nevados em voxels"
                     referrerPolicy="no-referrer"
                     onError={() => setCtaBgFailed(true)}
-                    className="pointer-events-none absolute inset-0 w-full h-full object-cover object-right opacity-85"
+                    className="tntxk-hero-drift pointer-events-none absolute inset-0 w-full h-full object-cover object-right opacity-85"
                   />
                 ) : (
                   <div
@@ -945,14 +956,14 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                   </p>
                 </div>
 
-                <div className="relative z-10 grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="tntxk-3d-stage relative z-10 grid grid-cols-1 md:grid-cols-3 gap-4">
                   <button
                     type="button"
                     onClick={() => {
                       setPlatformTab('windows');
                       navigateTab('baixar');
                     }}
-                    className="p-5 rounded-2xl bg-[#0a1210]/80 hover:bg-[#101c19]/92 border border-amber-200/15 backdrop-blur-sm text-left space-y-2 transition-colors cursor-pointer"
+                    className="tntxk-3d-card p-5 rounded-2xl bg-[#0a1210]/82 hover:bg-[#101c19]/92 border border-amber-200/20 backdrop-blur-sm text-left space-y-2 cursor-pointer"
                   >
                     <Monitor className="w-5 h-5 text-[#f0c980]" />
                     <div className="font-display text-base font-bold text-white">Windows</div>
@@ -967,7 +978,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                       setPlatformTab('android');
                       navigateTab('baixar');
                     }}
-                    className="p-5 rounded-2xl bg-[#0a1210]/80 hover:bg-[#101c19]/92 border border-amber-200/15 backdrop-blur-sm text-left space-y-2 transition-colors cursor-pointer"
+                    className="tntxk-3d-card p-5 rounded-2xl bg-[#0a1210]/82 hover:bg-[#101c19]/92 border border-amber-200/20 backdrop-blur-sm text-left space-y-2 cursor-pointer"
                   >
                     <Smartphone className="w-5 h-5 text-emerald-400" />
                     <div className="font-display text-base font-bold text-white">Android (Celular)</div>
@@ -982,7 +993,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                       setPlatformTab('unix');
                       navigateTab('baixar');
                     }}
-                    className="p-5 rounded-2xl bg-[#0a1210]/80 hover:bg-[#101c19]/92 border border-amber-200/15 backdrop-blur-sm text-left space-y-2 transition-colors cursor-pointer"
+                    className="tntxk-3d-card p-5 rounded-2xl bg-[#0a1210]/82 hover:bg-[#101c19]/92 border border-amber-200/20 backdrop-blur-sm text-left space-y-2 cursor-pointer"
                   >
                     <Laptop className="w-5 h-5 text-red-400" />
                     <div className="font-display text-base font-bold text-white">Linux & macOS</div>
@@ -1021,7 +1032,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                       <button
                         type="button"
                         onClick={handleCopyShareUrl}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#b91c1c] hover:bg-[#991b1b] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                        className="tntxk-btn-3d inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         {copiedShareLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                         <span>{copiedShareLink ? 'Copiado' : 'Copiar'}</span>
@@ -1065,7 +1076,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
         )}
 
         {activeTab === 'baixar' && (
-          <section className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
+          <section className="tntxk-3d-enter max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
             <div className="text-center max-w-2xl mx-auto space-y-3 mb-12">
               <div className="text-xs font-medium text-[#f0c980]">
                 Download · Edição de Natal
@@ -1176,9 +1187,9 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                         role="tab"
                         aria-selected={active}
                         onClick={() => setPlatformTab(p.id)}
-                        className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                        className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer ${
                           active
-                            ? 'bg-[#b91c1c] text-white'
+                            ? 'tntxk-btn-3d text-white'
                             : 'text-slate-300 hover:text-white'
                         }`}
                       >
@@ -1214,7 +1225,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                         <button
                           type="button"
                           onClick={handleDownloadWindowsDesktop}
-                          className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#b91c1c] hover:bg-[#991b1b] text-white text-sm font-semibold transition-colors cursor-pointer"
+                          className="tntxk-btn-3d inline-flex items-center gap-2 px-5 py-3 rounded-xl text-white text-sm font-semibold cursor-pointer"
                         >
                           <Download className="w-4 h-4" />
                           <span>
@@ -1227,7 +1238,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                           <button
                             type="button"
                             onClick={onEnterLauncher}
-                            className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.09] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                            className="tntxk-btn-3d-pine inline-flex items-center gap-1.5 px-4 py-3 rounded-xl text-white text-xs sm:text-sm font-semibold cursor-pointer"
                           >
                             <span>Abrir no navegador</span>
                           </button>
@@ -1262,7 +1273,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                         <button
                           type="button"
                           onClick={handleDownloadWindowsClassic}
-                          className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#166534] hover:bg-[#14532d] text-white text-sm font-semibold transition-colors cursor-pointer"
+                          className="tntxk-btn-3d-emerald inline-flex items-center gap-2 px-5 py-3 rounded-xl text-white text-sm font-semibold cursor-pointer"
                         >
                           <Download className="w-4 h-4" />
                           <span>
@@ -1275,7 +1286,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                           <button
                             type="button"
                             onClick={onEnterClassic}
-                            className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.09] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                            className="tntxk-btn-3d-pine inline-flex items-center gap-1.5 px-4 py-3 rounded-xl text-white text-xs sm:text-sm font-semibold cursor-pointer"
                           >
                             <span>Abrir Clássico no navegador</span>
                           </button>
@@ -1346,7 +1357,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                           type="button"
                           onClick={handleDownloadAndroidMrpack}
                           disabled={mrpackLoading}
-                          className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#166534] hover:bg-[#14532d] text-white text-sm font-semibold disabled:opacity-60 transition-colors cursor-pointer"
+                          className="tntxk-btn-3d-emerald inline-flex items-center gap-2 px-5 py-3 rounded-xl text-white text-sm font-semibold disabled:opacity-60 cursor-pointer"
                         >
                           <Package className="w-4 h-4" />
                           <span>
@@ -1399,7 +1410,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                     <button
                       type="button"
                       onClick={handleDownloadUnixScript}
-                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#b91c1c] hover:bg-[#991b1b] text-white text-sm font-semibold transition-colors cursor-pointer"
+                      className="tntxk-btn-3d inline-flex items-center gap-2 px-5 py-3 rounded-xl text-white text-sm font-semibold cursor-pointer"
                     >
                       <Download className="w-4 h-4" />
                       <span>Baixar TnTxk-Launcher-v{CURRENT_APP_VERSION}.sh</span>
@@ -1459,7 +1470,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
             <button
               type="button"
               onClick={() => setSnowEnabled((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-xs font-medium text-slate-200 transition-colors cursor-pointer"
+              className="tntxk-btn-3d-pine inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-amber-50 cursor-pointer"
             >
               <Snowflake className="w-3.5 h-3.5 text-[#f0c980]" />
               <span>{snowEnabled ? 'Neve: Ligada' : 'Neve: Desligada'}</span>
