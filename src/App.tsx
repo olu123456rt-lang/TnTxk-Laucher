@@ -17,10 +17,12 @@ import {
   Plus,
   Search,
   Settings,
+  Share2,
   Shirt,
   Smartphone,
   Terminal,
   Trash2,
+  Upload,
   UserPlus,
   WifiOff,
   X,
@@ -45,6 +47,10 @@ import { SkinsCapesView } from './components/SkinsCapesView';
 import { SklauncherImportModal } from './components/SklauncherImportModal';
 import { TnTxkLogo } from './components/TnTxkLogo';
 import { UpdateBanner, UpdatedSuccessToast, UpdateModal } from './components/UpdateModal';
+import {
+  exportInstanceAsMrpack,
+  importInstanceFromMrpackFile,
+} from './utils/instanceShare';
 import {
   deleteInstanceContentOnHost,
   deleteInstanceFolderOnHost,
@@ -476,6 +482,9 @@ export default function App() {
   }>({ open: false, mode: 'welcome' });
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [skImportModalOpen, setSkImportModalOpen] = useState(false);
+  const [mrpackBusy, setMrpackBusy] = useState(false);
+  const [mrpackNotice, setMrpackNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const mrpackImportInputRef = React.useRef<HTMLInputElement | null>(null);
   const [settingsModalState, setSettingsModalState] = useState<{
     open: boolean;
     tab: SettingsTabId;
@@ -1039,6 +1048,56 @@ export default function App() {
       }
       return next;
     });
+  };
+
+  const showMrpackNotice = (type: 'ok' | 'err', text: string) => {
+    setMrpackNotice({ type, text });
+    window.setTimeout(() => {
+      setMrpackNotice((prev) => (prev?.text === text ? null : prev));
+    }, 5500);
+  };
+
+  const handleExportInstanceMrpack = async (inst: GameInstance) => {
+    if (mrpackBusy) return;
+    setMrpackBusy(true);
+    try {
+      const result = await exportInstanceAsMrpack(inst);
+      showMrpackNotice(
+        'ok',
+        `"${inst.name}" exportada em ${result.fileName} (${result.totalModsCount} mod(s), configurações e ícone incluídos).`
+      );
+    } catch (err) {
+      showMrpackNotice('err', err instanceof Error ? err.message : 'Erro ao exportar instância.');
+    } finally {
+      setMrpackBusy(false);
+    }
+  };
+
+  const handleImportInstanceMrpackFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || mrpackBusy) return;
+    setMrpackBusy(true);
+    try {
+      const res = await importInstanceFromMrpackFile(file);
+      handleSaveInstance(res.instance);
+      setActiveInstanceId(res.instance.id);
+      const extras = [
+        `${res.stats.totalMods} item(ns)`,
+        res.stats.restoredSettings ? 'configurações' : '',
+        res.stats.hasCustomIcon ? 'ícone' : '',
+      ]
+        .filter(Boolean)
+        .join(', ');
+      showMrpackNotice(
+        'ok',
+        `Instância "${res.instance.name}" (${res.instance.mcVersion}) restaurada em 1 clique com ${extras}!`
+      );
+    } catch (err) {
+      showMrpackNotice('err', err instanceof Error ? err.message : 'Erro ao importar arquivo .mrpack.');
+    } finally {
+      setMrpackBusy(false);
+    }
   };
 
   const handleDuplicateInstance = (inst: GameInstance) => {
@@ -2545,6 +2604,22 @@ export default function App() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5">
+                  <input
+                    ref={mrpackImportInputRef}
+                    type="file"
+                    accept=".mrpack,.zip"
+                    onChange={(e) => void handleImportInstanceMrpackFile(e)}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={mrpackBusy}
+                    onClick={() => mrpackImportInputRef.current?.click()}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--bg-input)] hover:bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-xs font-semibold text-[var(--text-primary)] transition-colors whitespace-nowrap disabled:opacity-60"
+                  >
+                    <Upload className="w-4 h-4 text-amber-300" />
+                    {mrpackBusy ? 'Processando...' : 'Importar .mrpack'}
+                  </button>
                   <button
                     type="button"
                     onClick={() => setSkImportModalOpen(true)}
@@ -2566,6 +2641,26 @@ export default function App() {
                   </button>
                 </div>
               </div>
+
+              {mrpackNotice && (
+                <div
+                  className={`px-4 py-2.5 rounded-xl border text-xs flex items-center justify-between gap-3 ${
+                    mrpackNotice.type === 'ok'
+                      ? 'bg-emerald-500/12 border-emerald-400/35 text-emerald-200'
+                      : 'bg-red-500/12 border-red-400/35 text-red-200'
+                  }`}
+                >
+                  <span>{mrpackNotice.text}</span>
+                  <button
+                    type="button"
+                    onClick={() => setMrpackNotice(null)}
+                    className="p-0.5 hover:opacity-80"
+                    aria-label="Fechar aviso"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
 
               {/* Search & Controls */}
               <div className="space-y-3">
@@ -2661,6 +2756,19 @@ export default function App() {
                           />
                           <div className="flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
                             <span className="font-mono tabular-nums">{inst.playTimeMinutes}m</span>
+                            <button
+                              type="button"
+                              disabled={mrpackBusy}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleExportInstanceMrpack(inst);
+                              }}
+                              className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-amber-200 hover:bg-amber-400/10 transition-colors disabled:opacity-50"
+                              title="Exportar e compartilhar (.mrpack)"
+                              aria-label="Exportar instância (.mrpack)"
+                            >
+                              <Share2 className="w-3.5 h-3.5" />
+                            </button>
                             <button
                               type="button"
                               onClick={(e) => {
@@ -2769,6 +2877,19 @@ export default function App() {
                         </button>
                         <button
                           type="button"
+                          disabled={mrpackBusy}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleExportInstanceMrpack(inst);
+                          }}
+                          className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-amber-200 disabled:opacity-50"
+                          title="Exportar e compartilhar (.mrpack)"
+                          aria-label="Exportar instância (.mrpack)"
+                        >
+                          <Share2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             setEditingInstance(inst);
@@ -2831,6 +2952,8 @@ export default function App() {
                 }
               }}
               onDuplicate={handleDuplicateInstance}
+              onExportMrpack={handleExportInstanceMrpack}
+              exportingMrpack={mrpackBusy}
               onUpdateInstance={(updated) => handleSaveInstance(updated)}
               onOpenContentHub={(kind) => {
                 setContentFilters((prev) => ({

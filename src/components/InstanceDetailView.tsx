@@ -16,6 +16,7 @@ import {
   RefreshCw,
   Search,
   Settings,
+  Share2,
   Sparkles,
   Square,
   Terminal,
@@ -59,6 +60,8 @@ interface InstanceDetailViewProps {
   onEdit: (inst: GameInstance) => void;
   onDelete: (inst: GameInstance) => void;
   onDuplicate: (inst: GameInstance) => void;
+  onExportMrpack?: (inst: GameInstance) => void;
+  exportingMrpack?: boolean;
   onUpdateInstance: (updated: GameInstance) => void;
   onOpenContentHub: (kind: ContentKind, searchQuery?: string) => void;
   onOpenConsole: () => void;
@@ -99,6 +102,8 @@ export const InstanceDetailView: React.FC<InstanceDetailViewProps> = ({
   onEdit,
   onDelete,
   onDuplicate,
+  onExportMrpack,
+  exportingMrpack = false,
   onUpdateInstance,
   onOpenContentHub,
   onOpenConsole,
@@ -527,14 +532,28 @@ export const InstanceDetailView: React.FC<InstanceDetailViewProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onPlay(instance)}
-            className="inline-flex items-center gap-2.5 px-7 py-3 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-bold shadow-lg transition-colors whitespace-nowrap shrink-0"
-          >
-            <Play className="w-4 h-4 fill-current" />
-            <span>{isRunning ? 'Console / Aberto' : 'Jogar'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {onExportMrpack && (
+              <button
+                type="button"
+                disabled={exportingMrpack}
+                onClick={() => onExportMrpack(instance)}
+                className="tntxk-btn-3d-pine inline-flex items-center gap-2 px-4 py-3 rounded-xl text-amber-100 text-xs sm:text-sm font-semibold whitespace-nowrap disabled:opacity-60 cursor-pointer"
+                title="Exportar instância pronta (.mrpack) com mods, versão, configurações e ícone"
+              >
+                <Share2 className="w-4 h-4 text-[#f5d28a]" />
+                <span>{exportingMrpack ? 'Exportando...' : 'Exportar .mrpack'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onPlay(instance)}
+              className="inline-flex items-center gap-2.5 px-7 py-3 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-bold shadow-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              <Play className="w-4 h-4 fill-current" />
+              <span>{isRunning ? 'Console / Aberto' : 'Jogar'}</span>
+            </button>
+          </div>
         </div>
 
         {/* Metadata Strip matching screenshot */}
@@ -591,6 +610,20 @@ export const InstanceDetailView: React.FC<InstanceDetailViewProps> = ({
               <>
                 <div className="fixed inset-0 z-30" onClick={() => setMoreMenuOpen(false)} />
                 <div className="absolute right-2 top-full mt-1.5 w-48 rounded-xl launcher-island-solid border border-[var(--border-strong)] shadow-2xl p-1.5 z-40 space-y-0.5">
+                  {onExportMrpack && (
+                    <button
+                      type="button"
+                      disabled={exportingMrpack}
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        onExportMrpack(instance);
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-amber-200 hover:bg-amber-400/10 text-left disabled:opacity-50"
+                    >
+                      <Share2 className="w-3.5 h-3.5 text-amber-300" />
+                      Exportar (.mrpack)
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {

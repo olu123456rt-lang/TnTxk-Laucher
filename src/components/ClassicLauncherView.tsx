@@ -12,9 +12,11 @@ import {
   Plus,
   Search,
   Settings,
+  Share2,
   Sparkles,
   Terminal,
   Trash2,
+  Upload,
   User,
   X,
 } from 'lucide-react';
@@ -27,6 +29,7 @@ import {
   ModLoader,
 } from '../types/launcher';
 import { CURRENT_APP_VERSION } from '../version';
+import { exportInstanceAsMrpack, importInstanceFromMrpackFile } from '../utils/instanceShare';
 import { InstanceIcon } from './InstanceIcon';
 import { TnTxkLogo } from './TnTxkLogo';
 
@@ -223,12 +226,46 @@ export const ClassicLauncherView: React.FC<ClassicLauncherViewProps> = ({
   const [searchResults, setSearchResults] = useState<CatalogSearchHit[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [mrpackBusy, setMrpackBusy] = useState(false);
+  const mrpackInputRef = React.useRef<HTMLInputElement | null>(null);
 
   const showToast = (msg: string) => {
     setNotice(msg);
     window.setTimeout(() => {
       setNotice((prev) => (prev === msg ? null : prev));
     }, 3500);
+  };
+
+  const handleExportClassicMrpack = async (inst: GameInstance) => {
+    if (mrpackBusy) return;
+    setMrpackBusy(true);
+    try {
+      const res = await exportInstanceAsMrpack(inst);
+      showToast(`Instância "${inst.name}" exportada em ${res.fileName}!`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro ao exportar instância (.mrpack).');
+    } finally {
+      setMrpackBusy(false);
+    }
+  };
+
+  const handleImportClassicMrpack = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || mrpackBusy) return;
+    setMrpackBusy(true);
+    try {
+      const res = await importInstanceFromMrpackFile(file);
+      onSaveInstance(res.instance);
+      onSelectInstance(res.instance.id);
+      showToast(
+        `Instância "${res.instance.name}" (${res.instance.mcVersion}) restaurada com ${res.stats.totalMods} item(ns)!`
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erro ao importar arquivo .mrpack.');
+    } finally {
+      setMrpackBusy(false);
+    }
   };
 
   useEffect(() => {
@@ -1588,6 +1625,24 @@ export const ClassicLauncherView: React.FC<ClassicLauncherViewProps> = ({
                     <Plus className="w-4 h-4" />
                     <span>Nova Instalação</span>
                   </button>
+
+                  <input
+                    ref={mrpackInputRef}
+                    type="file"
+                    accept=".mrpack,.zip"
+                    onChange={(e) => void handleImportClassicMrpack(e)}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={mrpackBusy}
+                    onClick={() => mrpackInputRef.current?.click()}
+                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border text-xs font-semibold hover:opacity-85 disabled:opacity-50 cursor-pointer"
+                    style={{ borderColor: borderCol, color: textMain }}
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{mrpackBusy ? 'Processando...' : 'Importar .mrpack'}</span>
+                  </button>
                 </div>
 
                 <div className="divide-y border-t border-b" style={{ borderColor: borderCol }}>
@@ -1651,6 +1706,17 @@ export const ClassicLauncherView: React.FC<ClassicLauncherViewProps> = ({
                       </button>
 
                       <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={mrpackBusy}
+                          onClick={() => void handleExportClassicMrpack(inst)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-medium cursor-pointer disabled:opacity-50 hover:opacity-85"
+                          style={{ borderColor: borderCol, color: textMain }}
+                          title="Exportar instância (.mrpack) para compartilhar"
+                        >
+                          <Share2 className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">Exportar</span>
+                        </button>
                         <button
                           type="button"
                           onClick={() => openEditInstanceEditor(inst)}

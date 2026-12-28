@@ -306,14 +306,14 @@ async function startServer() {
     }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     return res.json({
-      version: '2.3.23',
+      version: '2.3.24',
       releasedAt: '28/12/2026',
-      title: 'TnTxk Launcher v2.3.23 — Site Oficial em 3D + 2D de Natal',
-      summary: 'Launcher e site oficial (/download) unificados no visual 3D + 2D de Natal com paralaxe, botões em relevo e cards inclináveis.',
+      title: 'TnTxk Launcher v2.3.24 — Exportação e Compartilhamento (.mrpack)',
+      summary: 'Exporte e importe instâncias completas (mods, versão, configurações e ícone) em arquivo .mrpack no TnTxk Novo e Clássico.',
       highlights: [
-        'Site oficial (/download) inteiro em 3D + 2D de Natal.',
-        'Prévia das duas edições em janela 3D flutuante com vila nevada.',
-        'Botões táteis e cards inclináveis em todas as abas.',
+        'Exportação completa de instâncias no padrão aberto .mrpack.',
+        'Restauração em 1 clique no TnTxk Novo e TnTxk Clássico.',
+        'Compatível com pacotes .mrpack do Modrinth.',
       ],
       history: [],
     });
@@ -1151,6 +1151,541 @@ exec python3 "$ROOT_DIR/bridge.py"
     res.setHeader('Content-Type', 'application/x-modrinth-modpack+zip');
     res.setHeader('Content-Disposition', `attachment; filename="TnTxk-${safeSlug}.mrpack"`);
     res.send(mrpackBuf);
+  });
+
+  // Safe pure-Node ZIP reader (STORE & DEFLATE, strict path & size limits)
+  function isSafeZipEntryPath(rawName: string): boolean {
+    if (!rawName || rawName.includes('\0')) return false;
+    const normalized = rawName.replace(/\\/g, '/');
+    if (normalized.startsWith('/') || /^[a-zA-Z]:/.test(normalized)) return false;
+    const parts = normalized.split('/');
+    return parts.every((seg) => seg !== '..');
+  }
+
+  function readZipEntries(
+    zipBuf: Buffer,
+    limits = { maxEntries: 128, maxEntryBytes: 4 * 1024 * 1024, maxTotalBytes: 16 * 1024 * 1024 }
+  ): Map<string, Buffer> {
+    if (zipBuf.length < 22) {
+      throw new Error('Arquivo .mrpack inválido ou corrompido.');
+    }
+    const minOffset = Math.max(0, zipBuf.length - 65557);
+    let eocdOffset = -1;
+    for (let i = zipBuf.length - 22; i >= minOffset; i -= 1) {
+      if (zipBuf.readUInt32LE(i) === 0x06054b50) {
+        eocdOffset = i;
+        break;
+      }
+    }
+    if (eocdOffset < 0) {
+      throw new Error('Cabeçalho ZIP (.mrpack) não encontrado.');
+    }
+
+    const totalEntries = zipBuf.readUInt16LE(eocdOffset + 10);
+    const cdSize = zipBuf.readUInt32LE(eocdOffset + 12);
+    const cdOffset = zipBuf.readUInt32LE(eocdOffset + 16);
+
+    if (totalEntries > limits.maxEntries) {
+      throw new Error(`O pacote contém arquivos demais (limite de ${limits.maxEntries}).`);
+    }
+    if (cdOffset + cdSize > zipBuf.length) {
+      throw new Error('Diretório interno do .mrpack está truncado.');
+    }
+
+    const out = new Map<string, Buffer>();
+    let pos = cdOffset;
+    let totalExtracted = 0;
+
+    for (let i = 0; i < totalEntries; i += 1) {
+      if (pos + 46 > zipBuf.length || zipBuf.readUInt32LE(pos) !== 0x02014b50) {
+        throw new Error('Estrutura interna inválida no .mrpack.');
+      }
+      const method = zipBuf.readUInt16LE(pos + 10);
+      const compressedSize = zipBuf.readUInt32LE(pos + 20);
+      const uncompressedSize = zipBuf.readUInt32LE(pos + 24);
+      const nameLen = zipBuf.readUInt16LE(pos + 28);
+      const extraLen = zipBuf.readUInt16LE(pos + 30);
+      const commentLen = zipBuf.readUInt16LE(pos + 32);
+      const localHeaderOffset = zipBuf.readUInt32LE(pos + 42);
+
+      const entryName = zipBuf
+        .subarray(pos + 46, pos + 46 + nameLen)
+        .toString('utf8')
+        .replace(/\\/g, '/');
+      pos += 46 + nameLen + extraLen + commentLen;
+
+      if (!isSafeZipEntryPath(entryName)) {
+        throw new Error('O arquivo .mrpack contém um caminho não permitido.');
+      }
+      if (entryName.endsWith('/')) continue;
+
+      if (uncompressedSize > limits.maxEntryBytes) {
+        throw new Error(`Arquivo interno excede o limite de segurança: ${entryName}`);
+      }
+      if (totalExtracted + uncompressedSize > limits.maxTotalBytes) {
+        throw new Error('Tamanho descompactado do .mrpack excede o limite permitido.');
+      }
+
+      if (localHeaderOffset + 30 > zipBuf.length || zipBuf.readUInt32LE(localHeaderOffset) !== 0x04034b50) {
+        throw new Error('Entrada local inválida no .mrpack.');
+      }
+      const localNameLen = zipBuf.readUInt16LE(localHeaderOffset + 26);
+      const localExtraLen = zipBuf.readUInt16LE(localHeaderOffset + 28);
+      const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
+      const dataEnd = dataStart + compressedSize;
+      if (dataEnd > zipBuf.length) {
+        throw new Error('Dados compactados incompletos no .mrpack.');
+      }
+
+      const compSlice = zipBuf.subarray(dataStart, dataEnd);
+      let raw: Buffer;
+      if (method === 0) {
+        raw = Buffer.from(compSlice);
+      } else if (method === 8) {
+        raw = zlib.inflateRawSync(compSlice, { maxOutputLength: limits.maxEntryBytes });
+      } else {
+        throw new Error(`Método de compactação não suportado no .mrpack (${method}).`);
+      }
+
+      totalExtracted += raw.length;
+      if (totalExtracted > limits.maxTotalBytes) {
+        throw new Error('Tamanho descompactado do .mrpack excede o limite permitido.');
+      }
+      out.set(entryName, raw);
+    }
+
+    return out;
+  }
+
+  const ALLOWED_INSTANCE_LOADERS = new Set(['vanilla', 'fabric', 'forge', 'neoforge']);
+  const ALLOWED_INSTANCE_ICONS = new Set([
+    'grass',
+    'tnt',
+    'diamond_sword',
+    'pickaxe',
+    'crafting',
+    'redstone',
+    'ender_pearl',
+    'creeper',
+    'command',
+    'golden_apple',
+    'chest',
+    'netherite',
+    'custom',
+  ]);
+  const ALLOWED_CONTENT_KINDS = new Set(['mod', 'shader', 'modpack', 'resourcepack', 'datapack']);
+  const ALLOWED_MRPACK_HOSTS = new Set([
+    'cdn.modrinth.com',
+    'edge.forgecdn.net',
+    'mediafilez.forgecdn.net',
+    'github.com',
+    'objects.githubusercontent.com',
+  ]);
+
+  function sanitizeSafeImageUrl(raw: unknown): string | undefined {
+    if (typeof raw !== 'string') return undefined;
+    const trimmed = raw.trim();
+    if (!trimmed) return undefined;
+    if (/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(trimmed)) {
+      return trimmed.length <= 2_100_000 ? trimmed : undefined;
+    }
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.toString();
+      }
+    } catch {
+      return undefined;
+    }
+    return undefined;
+  }
+
+  function isSafeMrpackDownloadUrl(raw: unknown): boolean {
+    if (typeof raw !== 'string') return false;
+    try {
+      const parsed = new URL(raw);
+      return parsed.protocol === 'https:' && ALLOWED_MRPACK_HOSTS.has(parsed.hostname.toLowerCase());
+    } catch {
+      return false;
+    }
+  }
+
+  // Full Instance Export as standard Modrinth .mrpack (includes TnTxk metadata + custom icon)
+  app.post('/api/instances/export-mrpack', async (req, res) => {
+    const rawInst = req.body?.instance;
+    if (!rawInst || typeof rawInst !== 'object') {
+      return res.status(400).json({ error: 'Instância inválida para exportação.' });
+    }
+
+    const name = String(rawInst.name || 'Instância TnTxk').trim().slice(0, 64) || 'Instância TnTxk';
+    const mcVersion = String(rawInst.mcVersion || '1.21.4').trim();
+    if (!/^[a-zA-Z0-9._+-]{1,32}$/.test(mcVersion)) {
+      return res.status(400).json({ error: 'Versão do Minecraft inválida.' });
+    }
+
+    const loader = ALLOWED_INSTANCE_LOADERS.has(String(rawInst.loader || '').toLowerCase())
+      ? String(rawInst.loader).toLowerCase()
+      : 'vanilla';
+    const loaderVersion = String(rawInst.loaderVersion || 'Oficial').trim().slice(0, 48) || 'Oficial';
+    const iconId = ALLOWED_INSTANCE_ICONS.has(String(rawInst.iconId || ''))
+      ? String(rawInst.iconId)
+      : 'tnt';
+    const ramMbNum = Number(rawInst.ramMb);
+    const ramMb = Number.isFinite(ramMbNum)
+      ? Math.max(512, Math.min(32768, Math.round(ramMbNum)))
+      : 4096;
+    const jvmArgs = String(rawInst.jvmArgs || '').trim().slice(0, 1024);
+
+    interface NormalizedMrpackMod {
+      id: string;
+      name: string;
+      fileName: string;
+      version: string;
+      author: string;
+      enabled: boolean;
+      source: 'local' | 'catalog';
+      sizeKb: number;
+      description: string;
+      kind: string;
+      slug?: string;
+      iconUrl?: string;
+    }
+
+    const rawMods: unknown[] = Array.isArray(rawInst.mods) ? rawInst.mods.slice(0, 120) : [];
+    const normalizedMods: NormalizedMrpackMod[] = rawMods
+      .filter((m: unknown): m is Record<string, unknown> => Boolean(m && typeof m === 'object'))
+      .map((m: Record<string, unknown>, idx: number): NormalizedMrpackMod => {
+        const kind = ALLOWED_CONTENT_KINDS.has(String(m.kind || 'mod')) ? String(m.kind || 'mod') : 'mod';
+        const safeFileName = String(m.fileName || `mod-${idx + 1}.jar`)
+          .replace(/[/\\]/g, '')
+          .slice(0, 120);
+        const safeSlug = String(m.slug || '').trim().slice(0, 96) || undefined;
+        const safeIcon = sanitizeSafeImageUrl(m.iconUrl);
+        return {
+          id: String(m.id || `mod-${idx + 1}`).slice(0, 96),
+          name: String(m.name || safeFileName.replace(/\.(jar|zip|mrpack)$/i, '')).trim().slice(0, 96),
+          fileName: safeFileName || `mod-${idx + 1}.jar`,
+          version: String(m.version || '1.0').trim().slice(0, 48),
+          author: String(m.author || 'Comunidade').trim().slice(0, 64),
+          enabled: m.enabled !== false,
+          source: m.source === 'local' ? 'local' : 'catalog',
+          sizeKb: Number.isFinite(Number(m.sizeKb)) ? Math.max(0, Math.round(Number(m.sizeKb))) : 0,
+          description: String(m.description || '').trim().slice(0, 320),
+          kind,
+          ...(safeSlug ? { slug: safeSlug } : {}),
+          ...(safeIcon ? { iconUrl: safeIcon } : {}),
+        };
+      });
+
+    // Resolve standard Modrinth download URLs for enabled mods/packs with slug
+    const files: Array<{
+      path: string;
+      hashes: Record<string, string>;
+      downloads: string[];
+      fileSize: number;
+    }> = [];
+    const resolvedCandidates = normalizedMods.filter((m) => m.enabled && m.slug).slice(0, 36);
+
+    await Promise.all(
+      resolvedCandidates.map(async (mod) => {
+        const slug = mod.slug!;
+        const folder =
+          mod.kind === 'shader'
+            ? 'shaderpacks'
+            : mod.kind === 'resourcepack'
+            ? 'resourcepacks'
+            : mod.kind === 'datapack'
+            ? 'datapacks'
+            : 'mods';
+        try {
+          const loaderFilter =
+            mod.kind === 'mod' && loader !== 'vanilla'
+              ? `&loaders=${encodeURIComponent(JSON.stringify([loader]))}`
+              : '';
+          let resp = await fetch(
+            `https://api.modrinth.com/v2/project/${encodeURIComponent(slug)}/version?game_versions=${encodeURIComponent(JSON.stringify([mcVersion]))}${loaderFilter}`,
+            { headers: { 'User-Agent': 'TnTxkLauncher/2.3.24' }, signal: AbortSignal.timeout(3500) }
+          );
+          let list = resp.ok ? await resp.json() : [];
+          if (!Array.isArray(list) || list.length === 0) {
+            resp = await fetch(
+              `https://api.modrinth.com/v2/project/${encodeURIComponent(slug)}/version`,
+              { headers: { 'User-Agent': 'TnTxkLauncher/2.3.24' }, signal: AbortSignal.timeout(3500) }
+            );
+            list = resp.ok ? await resp.json() : [];
+          }
+          const f0 = list?.[0]?.files?.[0];
+          const cleanName = String(f0?.filename || '').replace(/[/\\]/g, '');
+          if (cleanName && f0?.url && isSafeMrpackDownloadUrl(f0.url)) {
+            files.push({
+              path: `${folder}/${cleanName}`,
+              hashes: {
+                ...(f0.hashes?.sha1 ? { sha1: String(f0.hashes.sha1) } : {}),
+                ...(f0.hashes?.sha512 ? { sha512: String(f0.hashes.sha512) } : {}),
+              },
+              downloads: [String(f0.url)],
+              fileSize: Number(f0.size || 0),
+            });
+          }
+        } catch {
+          // ignore network timeout for single mod
+        }
+      })
+    );
+
+    const dependencies: Record<string, string> = { minecraft: mcVersion };
+    if (loader === 'fabric' && loaderVersion && loaderVersion !== 'Oficial') {
+      dependencies['fabric-loader'] = loaderVersion;
+    } else if (loader === 'neoforge' && loaderVersion && loaderVersion !== 'Oficial') {
+      dependencies.neoforge = loaderVersion;
+    } else if (loader === 'forge' && loaderVersion && loaderVersion !== 'Oficial') {
+      dependencies.forge = loaderVersion;
+    }
+
+    const mrIndex = {
+      formatVersion: 1,
+      game: 'minecraft',
+      versionId: `${mcVersion}-${loader}-tntxk`,
+      name,
+      summary: `Exportado pelo TnTxk Launcher (${loader} ${mcVersion} · ${normalizedMods.length} item(ns))`,
+      dependencies,
+      files,
+    };
+
+    const zipEntries: Array<{ name: string; data: Buffer }> = [
+      { name: 'modrinth.index.json', data: Buffer.from(JSON.stringify(mrIndex, null, 2), 'utf8') },
+    ];
+
+    let customIconFile: string | undefined;
+    const rawIconDataUrl =
+      typeof rawInst.customIconDataUrl === 'string' ? rawInst.customIconDataUrl.trim() : '';
+    const iconMatch = rawIconDataUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=\s]+)$/i);
+    if (iconMatch) {
+      const ext = iconMatch[1].toLowerCase() === 'jpeg' ? 'jpg' : iconMatch[1].toLowerCase();
+      const iconBuf = Buffer.from(iconMatch[2].replace(/\s+/g, ''), 'base64');
+      if (iconBuf.length > 0 && iconBuf.length <= 1_500_000) {
+        customIconFile = `tntxk-icon.${ext}`;
+        zipEntries.push({ name: `overrides/${customIconFile}`, data: iconBuf });
+      }
+    }
+
+    const tntxkManifest = {
+      schema: 'tntxk-instance-v1',
+      exportedAt: new Date().toISOString(),
+      name,
+      mcVersion,
+      loader,
+      loaderVersion,
+      iconId,
+      ...(customIconFile ? { customIconFile } : {}),
+      ramMb,
+      jvmArgs,
+      mods: normalizedMods,
+    };
+    zipEntries.push({
+      name: 'overrides/tntxk-instance.json',
+      data: Buffer.from(JSON.stringify(tntxkManifest, null, 2), 'utf8'),
+    });
+
+    const mrpackBuf = createZipBuffer(zipEntries);
+    const safeSlug =
+      name
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'instancia';
+
+    res.setHeader('Content-Type', 'application/x-modrinth-modpack+zip');
+    res.setHeader('Content-Disposition', `attachment; filename="TnTxk-${safeSlug}.mrpack"`);
+    res.setHeader('X-TnTxk-Resolved-Files', String(files.length));
+    res.send(mrpackBuf);
+  });
+
+  // 1-Click Instance Import from standard .mrpack (TnTxk exports or third-party Modrinth modpacks)
+  app.post('/api/instances/import-mrpack', async (req, res) => {
+    const base64 = typeof req.body?.base64 === 'string' ? req.body.base64.trim() : '';
+    const fallbackName = String(req.body?.fileName || 'Instância Importada')
+      .replace(/\.(mrpack|zip)$/i, '')
+      .replace(/[_-]+/g, ' ')
+      .trim()
+      .slice(0, 64);
+
+    if (!base64) {
+      return res.status(400).json({ error: 'Arquivo .mrpack vazio ou não enviado.' });
+    }
+    if (base64.length > 8_500_000) {
+      return res.status(413).json({ error: 'Arquivo .mrpack excede o limite de 6 MB.' });
+    }
+
+    try {
+      const zipBuf = Buffer.from(base64, 'base64');
+      const entries = readZipEntries(zipBuf);
+      const indexBuf = entries.get('modrinth.index.json');
+      if (!indexBuf) {
+        return res.status(400).json({
+          error: 'Este arquivo não contém modrinth.index.json. Selecione um pacote .mrpack válido.',
+        });
+      }
+
+      const mrIndex = JSON.parse(indexBuf.toString('utf8')) as {
+        formatVersion?: number;
+        game?: string;
+        name?: string;
+        dependencies?: Record<string, string>;
+        files?: Array<{ path?: string; fileSize?: number; downloads?: string[] }>;
+      };
+
+      if (mrIndex.formatVersion !== 1 || (mrIndex.game && mrIndex.game !== 'minecraft')) {
+        return res.status(400).json({ error: 'Formato de .mrpack não suportado (esperado formatVersion 1 para Minecraft).' });
+      }
+
+      const deps = mrIndex.dependencies && typeof mrIndex.dependencies === 'object' ? mrIndex.dependencies : {};
+      let detectedMcVersion = String(deps.minecraft || '1.21.4').trim();
+      if (!/^[a-zA-Z0-9._+-]{1,32}$/.test(detectedMcVersion)) detectedMcVersion = '1.21.4';
+
+      let detectedLoader: 'vanilla' | 'fabric' | 'forge' | 'neoforge' = 'vanilla';
+      let detectedLoaderVersion = 'Oficial';
+      if (deps['fabric-loader']) {
+        detectedLoader = 'fabric';
+        detectedLoaderVersion = String(deps['fabric-loader']).slice(0, 48);
+      } else if (deps.neoforge) {
+        detectedLoader = 'neoforge';
+        detectedLoaderVersion = String(deps.neoforge).slice(0, 48);
+      } else if (deps.forge) {
+        detectedLoader = 'forge';
+        detectedLoaderVersion = String(deps.forge).slice(0, 48);
+      }
+
+      let name = String(mrIndex.name || fallbackName || 'Instância Importada').trim().slice(0, 64);
+      let iconId = 'tnt';
+      let ramMb = 4096;
+      let jvmArgs = '';
+      let customIconDataUrl: string | undefined;
+      let source: 'tntxk' | 'mrpack' = 'mrpack';
+      let restoredSettings = false;
+      let mods: Array<Record<string, unknown>> = [];
+
+      const tntxkBuf = entries.get('overrides/tntxk-instance.json');
+      if (tntxkBuf) {
+        try {
+          const tntxk = JSON.parse(tntxkBuf.toString('utf8')) as Record<string, unknown>;
+          if (tntxk.schema === 'tntxk-instance-v1') {
+            source = 'tntxk';
+            restoredSettings = true;
+            if (typeof tntxk.name === 'string' && tntxk.name.trim()) {
+              name = tntxk.name.trim().slice(0, 64);
+            }
+            if (typeof tntxk.mcVersion === 'string' && /^[a-zA-Z0-9._+-]{1,32}$/.test(tntxk.mcVersion.trim())) {
+              detectedMcVersion = tntxk.mcVersion.trim();
+            }
+            if (typeof tntxk.loader === 'string' && ALLOWED_INSTANCE_LOADERS.has(tntxk.loader.toLowerCase())) {
+              detectedLoader = tntxk.loader.toLowerCase() as 'vanilla' | 'fabric' | 'forge' | 'neoforge';
+            }
+            if (typeof tntxk.loaderVersion === 'string' && tntxk.loaderVersion.trim()) {
+              detectedLoaderVersion = tntxk.loaderVersion.trim().slice(0, 48);
+            }
+            if (typeof tntxk.iconId === 'string' && ALLOWED_INSTANCE_ICONS.has(tntxk.iconId)) {
+              iconId = tntxk.iconId;
+            }
+            const ramNum = Number(tntxk.ramMb);
+            if (Number.isFinite(ramNum)) {
+              ramMb = Math.max(512, Math.min(32768, Math.round(ramNum)));
+            }
+            if (typeof tntxk.jvmArgs === 'string') {
+              jvmArgs = tntxk.jvmArgs.trim().slice(0, 1024);
+            }
+            if (Array.isArray(tntxk.mods)) {
+              mods = tntxk.mods.slice(0, 120).map((m: Record<string, unknown>, idx: number) => ({
+                id: String(m?.id || `mod-${Date.now()}-${idx}`),
+                name: String(m?.name || m?.fileName || `Mod ${idx + 1}`).slice(0, 96),
+                fileName: String(m?.fileName || `mod-${idx + 1}.jar`).replace(/[/\\]/g, '').slice(0, 120),
+                version: String(m?.version || '1.0').slice(0, 48),
+                author: String(m?.author || 'Comunidade').slice(0, 64),
+                enabled: m?.enabled !== false,
+                source: m?.source === 'local' ? 'local' : 'catalog',
+                sizeKb: Number.isFinite(Number(m?.sizeKb)) ? Math.max(0, Math.round(Number(m.sizeKb))) : 0,
+                description: String(m?.description || '').slice(0, 320),
+                kind: ALLOWED_CONTENT_KINDS.has(String(m?.kind || 'mod')) ? String(m?.kind || 'mod') : 'mod',
+                ...(typeof m?.slug === 'string' && m.slug.trim() ? { slug: m.slug.trim().slice(0, 96) } : {}),
+                ...(sanitizeSafeImageUrl(m?.iconUrl) ? { iconUrl: sanitizeSafeImageUrl(m?.iconUrl) } : {}),
+              }));
+            }
+            if (typeof tntxk.customIconFile === 'string') {
+              const safeIconKey = `overrides/${tntxk.customIconFile.replace(/[/\\]/g, '')}`;
+              const iconBuf = entries.get(safeIconKey);
+              if (iconBuf && iconBuf.length > 0 && iconBuf.length <= 1_500_000) {
+                const mime = safeIconKey.endsWith('.jpg')
+                  ? 'image/jpeg'
+                  : safeIconKey.endsWith('.webp')
+                  ? 'image/webp'
+                  : 'image/png';
+                customIconDataUrl = `data:${mime};base64,${iconBuf.toString('base64')}`;
+              }
+            }
+          }
+        } catch {
+          // fallback cleanly to modrinth.index.json only
+        }
+      }
+
+      // If no TnTxk mod list was embedded, derive mods from standard modrinth.index.json files[]
+      if (mods.length === 0 && Array.isArray(mrIndex.files)) {
+        mods = mrIndex.files.slice(0, 120).map((f, idx) => {
+          const p = String(f?.path || '').replace(/\\/g, '/');
+          const fileName = p.split('/').pop() || `arquivo-${idx + 1}.jar`;
+          const kind = p.startsWith('shaderpacks/')
+            ? 'shader'
+            : p.startsWith('resourcepacks/')
+            ? 'resourcepack'
+            : p.startsWith('datapacks/')
+            ? 'datapack'
+            : 'mod';
+          const cleanName = fileName
+            .replace(/\.(jar|zip|mrpack)$/i, '')
+            .replace(/[-_]+/g, ' ')
+            .trim()
+            .slice(0, 96);
+          return {
+            id: `mr-${idx + 1}-${fileName.slice(0, 24)}`,
+            name: cleanName || fileName,
+            fileName: fileName.slice(0, 120),
+            version: 'Modrinth',
+            author: 'Modrinth',
+            enabled: true,
+            source: 'catalog',
+            sizeKb: Number.isFinite(Number(f?.fileSize)) ? Math.max(0, Math.round(Number(f.fileSize) / 1024)) : 0,
+            description: 'Importado de pacote .mrpack',
+            kind,
+          };
+        });
+      }
+
+      return res.json({
+        ok: true,
+        source,
+        stats: {
+          totalMods: mods.length,
+          restoredSettings,
+          hasCustomIcon: Boolean(customIconDataUrl),
+        },
+        instance: {
+          name,
+          mcVersion: detectedMcVersion,
+          loader: detectedLoader,
+          loaderVersion: detectedLoaderVersion,
+          iconId,
+          ...(customIconDataUrl ? { customIconDataUrl } : {}),
+          ramMb,
+          jvmArgs,
+          mods,
+        },
+      });
+    } catch (err) {
+      return res.status(400).json({
+        error: err instanceof Error ? err.message : 'Falha ao processar o arquivo .mrpack.',
+      });
+    }
   });
 
   app.get('/api/sklauncher/scan', (_req, res) => {

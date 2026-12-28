@@ -1,14 +1,23 @@
 {
-  "version": "2.3.23",
+  "version": "2.3.24",
   "releasedAt": "28/12/2026",
-  "title": "Atualização v2.3.23 — Site Oficial em 3D + 2D de Natal",
-  "summary": "O site oficial (/download) agora acompanha o launcher no visual híbrido 3D + 2D de Natal: capa com paralaxe, prévia interativa flutuante em 3D, botões em relevo, cards inclináveis e subpáginas unificadas.",
+  "title": "Atualização v2.3.24 — Exportação e Compartilhamento (.mrpack)",
+  "summary": "Agora você pode exportar qualquer instância pronta (mods, versão, configurações e ícone) em um único arquivo .mrpack para enviar aos amigos e restaurar em 1 clique no TnTxk Novo ou Clássico.",
   "highlights": [
-    "Site oficial (/download) inteiro com relevo 3D + 2D de Natal, cabeçalho em vidro fosco e luzinhas piscando.",
-    "Vila nevada do topo com paralaxe suave e prévia das edições Novo/Clássico em janela 3D flutuante.",
-    "Botões de download (vermelho e esmeralda) com relevo 3D tátil e cards inclináveis em Início, Baixar, Novidades, Roteiro, Servidores e Blog."
+    "Exportação completa de instâncias em padrão aberto .mrpack com mods, versão, RAM/JVM, configurações e ícone personalizado.",
+    "Importação e restauração em 1 clique no TnTxk Novo (Biblioteca) e no TnTxk Clássico (Gerenciar Instalações).",
+    "Compatível com pacotes .mrpack do Modrinth, Prism, Zalith Launcher e PojavLauncher."
   ],
   "history": [
+    {
+      "version": "2.3.24",
+      "releasedAt": "28/12/2026",
+      "notes": [
+        "Nova exportação de instâncias em arquivo único .mrpack (mods, versão, loader, RAM, JVM e ícone).",
+        "Nova importação/restauração em 1 clique tanto no TnTxk Novo quanto no TnTxk Clássico.",
+        "Validação segura de arquivos .mrpack (limites de tamanho, caminhos seguros e links oficiais)."
+      ]
+    },
     {
       "version": "2.3.23",
       "releasedAt": "28/12/2026",

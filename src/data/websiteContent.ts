@@ -135,8 +135,8 @@ export const ROADMAP_ITEMS: RoadmapItem[] = [
   {
     id: 'instance-export',
     title: 'Exportação e compartilhamento de instâncias',
-    status: 'planejado',
-    versionOrEta: 'Planejado',
+    status: 'lancado',
+    versionOrEta: 'v2.3.24',
     description:
       'Exportar uma instância pronta (mods, versão, configurações e ícone) em um único arquivo para enviar aos amigos jogarem junto.',
     highlights: [
