@@ -1223,7 +1223,7 @@ export default function App() {
     // MOBILE (Android) EXECUTOR PATH
     if (effectivePlatform === 'mobile') {
       if (!mobileExecutorConnected) {
-        await runMobileAutoPrepare(inst, true);
+        await runMobileAutoPrepare(inst, false);
         return;
       }
 

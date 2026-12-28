@@ -74,7 +74,7 @@ export const PlayConfirmModal: React.FC<PlayConfirmModalProps> = ({
                 ? mobilePerfProfile === 'ultra_leve'
                   ? 'Ao confirmar, o Executor Mobile conectado aplica o modo Ultra Leve (4 chunks · 45 FPS) e abre o Minecraft Java real no seu celular.'
                   : 'Ao confirmar, o Executor Mobile conectado aplica o modo Equilibrado (6 chunks · 60 FPS) e abre o Minecraft Java real no seu celular.'
-                : 'Ao confirmar, o app prepara e gera o pacote real (.mrpack) com seus mods, skin e modo leve para você abrir no Zalith / PojavLauncher sem digitar comando nenhum.'
+                : 'O navegador do celular não consegue abrir o Minecraft Java (.jar) direto aqui dentro — só um app Android nativo (APK) como MojoLauncher ou Zalith Launcher 2 tem Java/OpenGL embutidos. Ao continuar, você vê os links oficiais e pode baixar o pacote .mrpack se quiser importar lá.'
               : isConnectedToPc
               ? 'Ao confirmar, tudo roda integrado na aba Console (sem abrir tela preta) e o Minecraft abre direto no seu PC.'
               : 'Ao confirmar, vamos preparar na aba Console e abrir o Minecraft Java diretamente no seu computador.'}
@@ -100,7 +100,11 @@ export const PlayConfirmModal: React.FC<PlayConfirmModalProps> = ({
               className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold rounded-lg transition-colors"
             >
               <Play className="w-4 h-4 fill-current" />
-              {isMobile ? 'Sim, abrir no Celular' : 'Sim, abrir no meu PC'}
+              {isMobile && !isConnectedToPc
+                ? 'Ver opções no celular'
+                : isMobile
+                ? 'Sim, abrir no Celular'
+                : 'Sim, abrir no meu PC'}
             </button>
           </div>
         </div>

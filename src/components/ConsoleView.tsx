@@ -478,20 +478,20 @@ export const ConsoleView: React.FC<ConsoleViewProps> = ({
                 <div className="space-y-1.5">
                   <h3 className="text-sm font-semibold text-emerald-200 flex items-center gap-2">
                     <Smartphone className="w-4 h-4" />
-                    Minecraft Java Real no Celular (Sem precisar digitar no Termux)
+                    Como abrir o Minecraft Java de verdade no celular
                   </h3>
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    Por segurança do Android, nenhum site/navegador consegue abrir ou digitar comandos dentro do Termux sozinho. Para rodar o <strong className="text-white">Minecraft Java de verdade</strong> sem comandos:
+                    Um site/navegador no celular <strong className="text-white">não consegue rodar Java nem abrir o Minecraft sozinho</strong> — para jogar direto em um app no Android é obrigatório um app nativo (APK) com Java e OpenGL embutidos:
                   </p>
                   <ol className="text-xs text-slate-300 leading-relaxed space-y-1 list-decimal list-inside">
                     <li>
-                      Instale o <strong className="text-white">Zalith Launcher</strong> ou <strong className="text-white">PojavLauncher</strong> no celular (botões abaixo).
+                      Baixe e instale uma vez o <strong className="text-white">MojoLauncher</strong> ou <strong className="text-white">Zalith Launcher 2</strong> (APKs oficiais abaixo).
                     </li>
                     <li>
-                      Clique em <strong className="text-emerald-300">Baixar Pacote Real (.mrpack)</strong> — já vai com mods, modo leve e sua skin.
+                      Se quiser levar seus mods, modo leve e skin, toque em <strong className="text-emerald-300">Baixar Pacote (.mrpack)</strong>.
                     </li>
                     <li>
-                      No Zalith / PojavLauncher, toque em <strong className="text-white">Importar Modpack (.mrpack)</strong>, escolha o arquivo baixado e clique em <strong className="text-white">Jogar</strong>!
+                      <strong className="text-amber-300">NÃO clique no .mrpack em Downloads:</strong> abra o MojoLauncher/Zalith 2 → toque em <strong className="text-white">Importar Modpack (.mrpack)</strong> → escolha o arquivo.
                     </li>
                   </ol>
                 </div>
@@ -505,7 +505,7 @@ export const ConsoleView: React.FC<ConsoleViewProps> = ({
                       className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-bold rounded-lg transition-colors whitespace-nowrap shadow"
                     >
                       <Download className="w-4 h-4" />
-                      {mobilePrepareState.exportingMrpack ? 'Gerando .mrpack...' : 'Baixar Pacote Real (.mrpack)'}
+                      {mobilePrepareState.exportingMrpack ? 'Gerando .mrpack...' : 'Baixar Pacote (.mrpack)'}
                     </button>
                     <button
                       type="button"
@@ -521,25 +521,34 @@ export const ConsoleView: React.FC<ConsoleViewProps> = ({
 
               <div className="bg-[#0B0E14]/80 border border-white/10 rounded-lg p-3 flex flex-wrap items-center gap-2">
                 <span className="text-[11px] font-semibold text-slate-300 mr-1">
-                  Baixar launcher Java no Android:
+                  Baixar app nativo Java no Android:
                 </span>
                 <a
-                  href="https://github.com/ZalithLauncher/ZalithLauncher/releases/latest"
+                  href="https://github.com/MojoLauncher/MojoLauncher/releases/latest"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-red-600 hover:bg-red-500 text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  MojoLauncher APK
+                </a>
+                <a
+                  href="https://github.com/ZalithLauncher/ZalithLauncher2/releases/latest"
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  Baixar Zalith Launcher APK
+                  Zalith Launcher 2 APK
                 </a>
                 <a
-                  href="https://github.com/PojavLauncherTeam/PojavLauncher/releases/latest"
+                  href="https://github.com/PojavLauncherTeam"
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#161D2A] hover:bg-[#1E2738] text-slate-200 text-xs font-semibold rounded-lg border border-white/15 transition-colors whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  PojavLauncher APK
+                  PojavLauncher
                 </a>
               </div>
 
