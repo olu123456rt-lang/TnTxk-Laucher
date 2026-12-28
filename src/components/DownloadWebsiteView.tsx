@@ -1442,6 +1442,45 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                       </div>
                     </div>
 
+                    {/* Card 1.5: Standalone TnTxk Android APK Kit (MojoLauncher Base via GitHub Actions) */}
+                    <div className="p-6 sm:p-7 rounded-2xl bg-[#140e10] border border-[#dc2626]/45 space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                        <div className="space-y-1.5">
+                          <div className="text-xs font-mono text-[#f0c980]">
+                            Igual ao MojoLauncher · Abre o Mine direto no app
+                          </div>
+                          <h2 className="font-display text-2xl font-bold text-white">
+                            Kit APK TnTxk Launcher (Base MojoLauncher)
+                          </h2>
+                          <p className="text-sm text-slate-300/85 leading-relaxed max-w-2xl">
+                            Quer um <strong className="text-white">.apk próprio do TnTxk</strong> que abre o Minecraft Java direto dentro dele no celular? Baixe este kit ou envie a <strong className="text-white">v2.3.27</strong> para o seu GitHub: na aba <strong className="text-white">Actions → Build TnTxk Android APK → Run workflow</strong>, o GitHub compila o seu APK usando o código aberto do MojoLauncher já com nome e ícone do TnTxk!
+                          </p>
+                        </div>
+                        <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                          GitHub Actions
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3">
+                        <a
+                          href={`/api/mobile/apk-kit?ramGb=${mobileRamGb}&gpu=${mobileGpu}`}
+                          className="tntxk-btn-3d inline-flex items-center gap-2 px-5 py-3 rounded-xl text-white text-sm font-semibold"
+                        >
+                          <Download className="w-4 h-4" />
+                          <span>Baixar Kit APK (.zip)</span>
+                        </a>
+                        <a
+                          href="https://github.com/MojoLauncher/MojoLauncher/releases/latest"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="tntxk-btn-3d-pine inline-flex items-center gap-2 px-4 py-3 rounded-xl text-white text-xs sm:text-sm font-semibold"
+                        >
+                          <ExternalLink className="w-4 h-4" />
+                          <span>Ou baixar MojoLauncher pronto</span>
+                        </a>
+                      </div>
+                    </div>
+
                     {/* Card 2: Turbo FPS .mrpack Generator for MojoLauncher / Zalith 2 / PojavLauncher */}
                     <div className="p-6 sm:p-7 rounded-2xl bg-[#0c1412] border border-emerald-500/35 space-y-5">
                       <div className="space-y-1.5">

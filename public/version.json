@@ -1,14 +1,23 @@
 {
-  "version": "2.3.26",
+  "version": "2.3.27",
   "releasedAt": "28/12/2026",
-  "title": "Atualização v2.3.26 — Correção do Pacote Celular (.mrpack)",
-  "summary": "Correção da compatibilidade do .mrpack com MojoLauncher e Zalith Launcher 2 (Fabric Loader real mais recente + campo env padrão Modrinth) e guia visual automático explicando como abrir o Minecraft no celular.",
+  "title": "Atualização v2.3.27 — Kit APK TnTxk Mobile (Base MojoLauncher)",
+  "summary": "Novo workflow real do GitHub Actions e Kit APK (.zip) para compilar seu próprio TnTxk-Launcher-Android.apk baseado no MojoLauncher open-source, abrindo o Minecraft Java direto no app.",
   "highlights": [
-    "Resolução automática do Fabric Loader estável mais recente para cada versão do Minecraft.",
-    "Pacote .mrpack atualizado com campo env padrão Modrinth para importação sem erros no MojoLauncher e Zalith 2.",
-    "Nova janela automática após baixar o .mrpack explicando em 2 passos como abrir o jogo no celular."
+    "Workflow real .github/workflows/build-tntxk-apk.yml incluído no repositório para compilar seu APK no GitHub Actions.",
+    "Endpoint e botão 'Baixar Kit APK (.zip)' no site e no TnTxk Celular com guia em português e ícone oficial.",
+    "Remoção do download automático de .mrpack ao tocar em Jogar no celular e links atualizados para MojoLauncher e Zalith 2."
   ],
   "history": [
+    {
+      "version": "2.3.27",
+      "releasedAt": "28/12/2026",
+      "notes": [
+        "Novo workflow .github/workflows/build-tntxk-apk.yml que clona o MojoLauncher open-source, aplica nome e ícone do TnTxk e gera TnTxk-Launcher-Android.apk.",
+        "Botão 'Baixar Kit APK (.zip)' em /celular (Motores) e /download (Celular) com guia passo a passo e flags JVM Turbo FPS.",
+        "Ao tocar em Jogar no celular pelo launcher web, não baixa mais .mrpack sozinho e exibe opções honestas e atualizadas."
+      ]
+    },
     {
       "version": "2.3.26",
       "releasedAt": "28/12/2026",

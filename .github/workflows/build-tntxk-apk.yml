@@ -1,0 +1,124 @@
+name: Build TnTxk Android APK (Base MojoLauncher)
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_name:
+        description: 'Nome do aplicativo no celular'
+        required: true
+        default: 'TnTxk Launcher'
+      application_id_suffix:
+        description: 'Sufixo do pacote para instalar lado a lado (opcional)'
+        required: false
+        default: 'tntxk'
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository (optional local assets)
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Clone open-source MojoLauncher
+        run: |
+          git clone --depth 1 --recurse-submodules https://github.com/MojoLauncher/MojoLauncher.git mojo-src
+
+      - name: Apply TnTxk Launcher branding
+        env:
+          APP_NAME: ${{ github.event.inputs.app_name || 'TnTxk Launcher' }}
+          ID_SUFFIX: ${{ github.event.inputs.application_id_suffix || 'tntxk' }}
+        run: |
+          python3 - <<'PY'
+          import os, re, pathlib, html
+
+          app_name = os.environ.get("APP_NAME", "TnTxk Launcher").strip()[:40] or "TnTxk Launcher"
+          safe_name = html.escape(app_name)
+          suffix = re.sub(r'[^a-z0-9_]', '', os.environ.get("ID_SUFFIX", "tntxk").lower())[:20]
+
+          root = pathlib.Path("mojo-src/app_mojo/src/main/res")
+          for strings_file in root.glob("values*/strings.xml"):
+              text = strings_file.read_text(encoding="utf-8")
+              updated = re.sub(
+                  r'(<string\s+name="app_name"[^>]*>)[^<]*(</string>)',
+                  rf'\1{safe_name}\2',
+                  text,
+              )
+              if updated != text:
+                  strings_file.write_text(updated, encoding="utf-8")
+                  print(f"Updated app_name in {strings_file}")
+
+          # Also apply custom TnTxk icon if present in this repo
+          icon_src = pathlib.Path("public/pwa-512x512.png")
+          if icon_src.exists():
+              try:
+                  from PIL import Image
+                  img = Image.open(icon_src).convert("RGBA")
+                  sizes = {
+                      "mipmap-mdpi": 48,
+                      "mipmap-hdpi": 72,
+                      "mipmap-xhdpi": 96,
+                      "mipmap-xxhdpi": 144,
+                      "mipmap-xxxhdpi": 192,
+                  }
+                  for folder, px in sizes.items():
+                      target_dir = root / folder
+                      if target_dir.exists():
+                          for name in ("ic_launcher.png", "ic_launcher_round.png"):
+                              out = target_dir / name
+                              if out.exists():
+                                  img.resize((px, px), Image.Resampling.LANCZOS).save(out, "PNG")
+                                  print(f"Replaced {out}")
+              except Exception as exc:
+                  print(f"Icon resize skipped: {exc}")
+
+          if suffix:
+              gradle_file = pathlib.Path("mojo-src/app_mojo/build.gradle")
+              if gradle_file.exists():
+                  gtext = gradle_file.read_text(encoding="utf-8")
+                  if "applicationIdSuffix" not in gtext and "debug {" in gtext:
+                      gtext = gtext.replace(
+                          "debug {",
+                          f'debug {{\n            applicationIdSuffix ".{suffix}"',
+                          1,
+                      )
+                      gradle_file.write_text(gtext, encoding="utf-8")
+                      print(f"Added debug applicationIdSuffix .{suffix}")
+          PY
+
+      - name: Build TnTxk Android APK
+        working-directory: mojo-src
+        run: |
+          chmod +x gradlew
+          ./gradlew :app_mojo:assembleDebug --no-daemon
+
+      - name: Rename APK output
+        run: |
+          mkdir -p dist-apk
+          FOUND=$(find mojo-src/app_mojo/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          if [ -z "$FOUND" ]; then
+            echo "No APK produced"
+            exit 1
+          fi
+          cp "$FOUND" dist-apk/TnTxk-Launcher-Android.apk
+          ls -lh dist-apk/TnTxk-Launcher-Android.apk
+
+      - name: Upload TnTxk Android APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TnTxk-Launcher-Android-APK
+          path: dist-apk/TnTxk-Launcher-Android.apk
+          retention-days: 30

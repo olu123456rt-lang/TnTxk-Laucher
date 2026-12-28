@@ -306,14 +306,14 @@ async function startServer() {
     }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     return res.json({
-      version: '2.3.26',
+      version: '2.3.27',
       releasedAt: '28/12/2026',
-      title: 'TnTxk Launcher v2.3.26 — Correção do Pacote Celular (.mrpack)',
-      summary: 'Correção da compatibilidade do .mrpack com MojoLauncher e Zalith Launcher 2 (Fabric Loader real mais recente + campo env padrão Modrinth) e novo guia visual de abertura após o download.',
+      title: 'TnTxk Launcher v2.3.27 — Kit APK TnTxk Mobile (Base MojoLauncher)',
+      summary: 'Novo Kit oficial para compilar seu próprio TnTxk-Launcher-Android.apk (baseado no MojoLauncher open-source) via GitHub Actions, com nome e ícone do TnTxk e ajustes Turbo FPS.',
       highlights: [
-        'Resolução automática do Fabric Loader estável mais recente para cada versão do Minecraft.',
-        'Pacote .mrpack com campo env padrão Modrinth para importação sem erro no MojoLauncher e Zalith 2.',
-        'Nova janela automática pós-download explicando em 2 passos como abrir o jogo no celular.',
+        'Workflow real .github/workflows/build-tntxk-apk.yml pronto para compilar seu próprio APK no GitHub.',
+        'Download do Kit APK (.zip) com guia em português, ícone oficial e flags JVM Turbo FPS.',
+        'Instala lado a lado no Android e abre o Minecraft Java direto dentro do próprio app.',
       ],
       history: [],
     });
@@ -1438,6 +1438,101 @@ exec python3 "$ROOT_DIR/bridge.py"
     res.setHeader('X-TnTxk-Resolved-Files', String(files.length));
     res.setHeader('X-TnTxk-Profile', perfProfile);
     res.send(mrpackBuf);
+  });
+
+  // Downloadable GitHub Actions kit to compile a standalone TnTxk Launcher APK based on open-source MojoLauncher
+  app.get('/api/mobile/apk-kit', (req, res) => {
+    const rawName = String(req.query.appName || 'TnTxk Launcher').trim();
+    const appName = rawName.replace(/[<>"]/g, '').slice(0, 40) || 'TnTxk Launcher';
+    const rawRam = Number(req.query.ramGb || 4);
+    const ramGb = Number.isFinite(rawRam) ? Math.max(2, Math.min(16, Math.round(rawRam))) : 4;
+    const allocatedRamMb =
+      ramGb <= 2 ? 1100 : ramGb <= 3 ? 1536 : ramGb <= 4 ? 2200 : ramGb <= 6 ? 3200 : ramGb <= 8 ? 4096 : 5120;
+    const minRamMb = Math.max(512, Math.round(allocatedRamMb * 0.5));
+    const gpuType = req.query.gpu === 'mali' ? 'mali' : req.query.gpu === 'other' ? 'other' : 'adreno';
+    const recommendedRenderer =
+      gpuType === 'adreno'
+        ? 'Zink / LTW (OpenGL 4.x)'
+        : gpuType === 'mali'
+        ? 'Holy GL4ES / MobileGlues'
+        : 'Holy GL4ES';
+
+    const workflowPath = path.join(process.cwd(), '.github', 'workflows', 'build-tntxk-apk.yml');
+    const workflowContent = fs.existsSync(workflowPath)
+      ? fs.readFileSync(workflowPath, 'utf8')
+      : `# Coloque este arquivo em .github/workflows/build-tntxk-apk.yml\nname: Build TnTxk Android APK\non:\n  workflow_dispatch:\n`;
+
+    const readmePtBr = `# Como gerar o SEU ${appName}.apk (Igual ao MojoLauncher)
+
+Este kit cria um **aplicativo Android (.apk) real e independente** baseado no codigo aberto do **MojoLauncher** (fork do PojavLauncher), ja com o nome **${appName}** e o icone oficial do TnTxk.
+
+O APK gerado **abre o Minecraft Java direto dentro dele** no celular, sem precisar instalar outro app por fora!
+
+## Passo a passo (gratis pelo GitHub, sem programar)
+
+1. Envie esta atualizacao (**v2.3.27**) para o seu repositorio no GitHub (\`.github/workflows/build-tntxk-apk.yml\` ja vai junto!).
+2. Abra o seu repositorio no GitHub e toque na aba **Actions**.
+3. No menu da esquerda, clique em **Build TnTxk Android APK (Base MojoLauncher)**.
+4. Clique em **Run workflow** (botao azul/verde) e aguarde cerca de 10 minutos ate ficar verde.
+5. Role ate **Artifacts** no final da pagina e baixe **TnTxk-Launcher-Android-APK**.
+6. Descompacte o zip no celular, toque em \`TnTxk-Launcher-Android.apk\` e instale!
+
+## Configuracao Turbo FPS recomendada para o seu celular
+
+- RAM do celular: ${ramGb} GB
+- RAM recomendada no Java: ${allocatedRamMb} MB (minimo ${minRamMb} MB)
+- Renderizador recomendado (${gpuType.toUpperCase()}): ${recommendedRenderer}
+- Flags JVM: veja o arquivo \`tntxk-mobile-defaults.json\`
+
+Criado para o TnTxk Launcher (Criador: luigifgiko).
+Codigo base do motor Android: https://github.com/MojoLauncher/MojoLauncher
+`;
+
+    const defaultsJson = {
+      schema: 'tntxk-apk-kit-v1',
+      appName,
+      creator: 'luigifgiko',
+      baseEngine: 'https://github.com/MojoLauncher/MojoLauncher',
+      deviceRamGb: ramGb,
+      allocatedRamMb,
+      gpuType,
+      recommendedRenderer,
+      jvmArgs: [
+        `-Xms${minRamMb}M`,
+        `-Xmx${allocatedRamMb}M`,
+        '-XX:+UseG1GC',
+        '-XX:+UnlockExperimentalVMOptions',
+        '-XX:+ParallelRefProcEnabled',
+        '-XX:MaxGCPauseMillis=40',
+        '-XX:G1NewSizePercent=25',
+        '-XX:G1MaxNewSizePercent=40',
+        '-XX:G1HeapRegionSize=8M',
+        '-XX:G1ReservePercent=15',
+        '-XX:G1HeapWastePercent=5',
+        '-XX:G1MixedGCCountTarget=4',
+        '-XX:InitiatingHeapOccupancyPercent=20',
+        '-XX:+DisableExplicitGC',
+        '-XX:+UseStringDeduplication',
+        '-Dfml.ignoreInvalidMinecraftCertificates=true',
+      ].join(' '),
+    };
+
+    const zipEntries: Array<{ name: string; data: Buffer }> = [
+      { name: '.github/workflows/build-tntxk-apk.yml', data: Buffer.from(workflowContent, 'utf8') },
+      { name: 'README-GERAR-APK.md', data: Buffer.from(readmePtBr, 'utf8') },
+      { name: 'tntxk-mobile-defaults.json', data: Buffer.from(JSON.stringify(defaultsJson, null, 2), 'utf8') },
+    ];
+
+    const iconPath = path.join(process.cwd(), 'public', 'pwa-512x512.png');
+    if (fs.existsSync(iconPath)) {
+      zipEntries.push({ name: 'public/pwa-512x512.png', data: fs.readFileSync(iconPath) });
+    }
+
+    const zipBuf = createZipBuffer(zipEntries);
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', 'attachment; filename="TnTxk-Android-APK-Kit.zip"');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(zipBuf);
   });
 
   // Safe pure-Node ZIP reader (STORE & DEFLATE, strict path & size limits)

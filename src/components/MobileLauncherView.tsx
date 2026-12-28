@@ -882,11 +882,36 @@ export const MobileLauncherView: React.FC<MobileLauncherViewProps> = ({
         {tab === 'motores' && (
           <div className="space-y-4">
             <div>
-              <h1 className="font-display text-xl font-bold text-white">Motores Java para Android</h1>
+              <h1 className="font-display text-xl font-bold text-white">TnTxk APK & Motores Android</h1>
               <p className="text-xs text-slate-400 mt-0.5">
-                Instale um destes apps oficiais uma única vez para abrir o Minecraft Java real com os pacotes do TnTxk
+                Gere o seu próprio APK do TnTxk (base MojoLauncher) ou instale um motor pronto oficial
               </p>
             </div>
+
+            {/* Real Standalone APK Build Kit (GitHub Actions + MojoLauncher) */}
+            <article className="rounded-2xl p-4 bg-[#140e10]/95 border border-[#dc2626]/45 space-y-3">
+              <div className="text-[10px] font-mono text-[#f0c980]">
+                Igual ao MojoLauncher · Abre o Mine direto no app
+              </div>
+              <h2 className="font-display text-lg font-bold text-white">
+                Gerar TnTxk-Launcher.apk próprio
+              </h2>
+              <p className="text-xs text-slate-300/90 leading-relaxed">
+                O navegador não compila APK sozinho, então criamos o <strong className="text-white">workflow real do GitHub Actions</strong> baseado no código aberto do <strong className="text-white">MojoLauncher</strong> com o nome e o ícone do TnTxk. Depois de enviar a <strong>v2.3.27</strong> para o GitHub:
+              </p>
+              <ol className="text-xs text-slate-200 space-y-1 list-decimal list-inside">
+                <li>Abra seu repositório no GitHub → aba <strong>Actions</strong></li>
+                <li>Clique em <strong>Build TnTxk Android APK (Base MojoLauncher)</strong> → <strong>Run workflow</strong></li>
+                <li>Espere ~10 min e baixe <strong>TnTxk-Launcher-Android.apk</strong> em Artifacts</li>
+              </ol>
+              <a
+                href={`/api/mobile/apk-kit?ramGb=${deviceRamGb}&gpu=${selectedGpu}`}
+                className="tntxk-btn-3d inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-xs font-bold"
+              >
+                <Download className="w-4 h-4" />
+                <span>Baixar Kit APK (.zip)</span>
+              </a>
+            </article>
 
             <div className="space-y-3">
               {MOBILE_ENGINES.map((eng) => {
