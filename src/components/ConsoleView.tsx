@@ -293,7 +293,7 @@ export const ConsoleView: React.FC<ConsoleViewProps> = ({
   const needsMobileExecutorInstall = isMobileMode && !mobileExecutorConnected;
 
   return (
-    <div className="space-y-5">
+    <div className="tntxk-3d-enter space-y-5">
       {/* Top Control Header */}
       <div className="bg-[var(--bg-input)] border border-[var(--border-hairline)] rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1">

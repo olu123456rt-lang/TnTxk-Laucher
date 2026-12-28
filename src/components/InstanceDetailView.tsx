@@ -495,7 +495,7 @@ export const InstanceDetailView: React.FC<InstanceDetailViewProps> = ({
           : 'mod';
 
   return (
-    <div className="space-y-5">
+    <div className="tntxk-3d-enter space-y-5">
       {/* Top Back Action */}
       <div>
         <button

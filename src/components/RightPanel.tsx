@@ -69,8 +69,8 @@ export const RightPanel: React.FC<RightPanelProps> = ({
 }) => {
   const [copiedCmd, setCopiedCmd] = React.useState(false);
 
-  const islandClass = `rounded-2xl ${
-    transparentIslands ? 'launcher-island launcher-island-blur' : 'launcher-island-solid'
+  const islandClass = `rounded-2xl tntxk-island-3d ${
+    transparentIslands ? 'tntxk-island-3d-blur' : ''
   }`;
 
   if (activeTab === 'mods') {
@@ -348,13 +348,13 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           <span className="text-[11px] font-medium text-[var(--text-muted)]">Minecraft Java</span>
         </div>
 
-        <div className="space-y-3">
+        <div className="tntxk-3d-stage space-y-3">
           {NEWS_ITEMS.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => onNavigateTab(item.tab)}
-              className="w-full flex items-center gap-3 p-2 rounded-xl bg-[var(--bg-input)] hover:bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-left transition-colors group"
+              className="tntxk-3d-card w-full flex items-center gap-3 p-2 rounded-xl bg-[var(--bg-input)]/85 hover:bg-[var(--bg-elevated)] border border-amber-200/12 text-left group"
             >
               <img
                 src={item.image}
@@ -409,15 +409,15 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             <button
               type="button"
               onClick={() => onNavigateTab('skins')}
-              className="flex flex-col items-center gap-1 py-2 px-1 rounded-lg bg-[var(--bg-elevated)] hover:border-[var(--accent-border)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+              className="tntxk-btn-3d-pine flex flex-col items-center gap-1 py-2 px-1 rounded-lg text-[11px] text-amber-50/90 hover:text-white cursor-pointer"
             >
-              <Shirt className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <Shirt className="w-3.5 h-3.5 text-[#f5d28a]" />
               <span>Skins</span>
             </button>
             <button
               type="button"
               onClick={() => onNavigateTab('amigos')}
-              className="flex flex-col items-center gap-1 py-2 px-1 rounded-lg bg-[var(--bg-elevated)] hover:border-[var(--accent-border)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+              className="tntxk-btn-3d-pine flex flex-col items-center gap-1 py-2 px-1 rounded-lg text-[11px] text-amber-50/90 hover:text-white cursor-pointer"
             >
               <Users className="w-3.5 h-3.5 text-emerald-400" />
               <span>Amigos</span>
@@ -425,7 +425,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             <button
               type="button"
               onClick={() => onNavigateTab('console')}
-              className="flex flex-col items-center gap-1 py-2 px-1 rounded-lg bg-[var(--bg-elevated)] hover:border-[var(--accent-border)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+              className="tntxk-btn-3d-pine flex flex-col items-center gap-1 py-2 px-1 rounded-lg text-[11px] text-amber-50/90 hover:text-white cursor-pointer"
             >
               <Terminal className="w-3.5 h-3.5 text-sky-400" />
               <span>Console</span>

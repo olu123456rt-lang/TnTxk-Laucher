@@ -70,7 +70,7 @@ export const JavaSystemView: React.FC<JavaSystemViewProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="tntxk-3d-enter space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">Motor de Execução & Java</h1>
         <p className="text-sm text-[var(--text-muted)]">
@@ -79,7 +79,7 @@ export const JavaSystemView: React.FC<JavaSystemViewProps> = ({
       </div>
 
       {onSelectEngine && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="tntxk-3d-stage grid grid-cols-1 md:grid-cols-2 gap-3">
           {ENGINE_CARDS.map((eng) => {
             const active = selectedEngine === eng.id;
             return (
@@ -87,7 +87,7 @@ export const JavaSystemView: React.FC<JavaSystemViewProps> = ({
                 key={eng.id}
                 type="button"
                 onClick={() => onSelectEngine(eng.id)}
-                className={`text-left p-4 rounded-2xl border transition-colors ${
+                className={`tntxk-3d-card text-left p-4 rounded-2xl border transition-colors ${
                   active
                     ? 'bg-[var(--accent-soft)] border-[var(--accent-border)]'
                     : 'bg-[var(--bg-input)] border-[var(--border-hairline)] hover:border-white/20'

@@ -102,7 +102,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center p-4 bg-[#070912]/95 launcher-cosmic-bg backdrop-blur-md">
+    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center p-4 bg-[#07110e]/92 tntxk-christmas-bg backdrop-blur-md">
       <div className="w-full max-w-[440px] rounded-2xl launcher-island-solid border border-[var(--border-strong)] shadow-2xl p-7 relative">
         <button
           type="button"

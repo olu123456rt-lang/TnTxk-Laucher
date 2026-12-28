@@ -961,7 +961,7 @@ export const ModsManagerView: React.FC<ModsManagerViewProps> = ({
               Nenhum {currentTab.singular} encontrado para esta busca. Tente outro termo ou versão.
             </div>
           ) : viewMode === 'grid' ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="tntxk-3d-stage grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {catalogResults.map((item) => {
                 const itemKind = item.kind || activeCategory;
                 const isInstalled = activeInstance.mods.some(
@@ -974,7 +974,7 @@ export const ModsManagerView: React.FC<ModsManagerViewProps> = ({
                 return (
                   <article
                     key={item.id}
-                    className="rounded-2xl bg-[var(--bg-input)] border border-[var(--border-hairline)] hover:border-[var(--border-strong)] overflow-hidden flex flex-col justify-between transition-colors group"
+                    className="tntxk-3d-card rounded-2xl bg-[var(--bg-input)] border border-[var(--border-hairline)] hover:border-[var(--border-strong)] overflow-hidden flex flex-col justify-between transition-colors group"
                   >
                     <div>
                       {/* Cover banner (or dotted fallback matching Continuity) + overlapping square icon */}

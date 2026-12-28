@@ -102,9 +102,9 @@ export const SkinsCapesView: React.FC<SkinsCapesViewProps> = ({ account, onUpdat
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="tntxk-3d-stage grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Character 3D/Interactive Preview */}
-        <div className="lg:col-span-5 bg-[var(--bg-input)] border border-[var(--border-hairline)] rounded-2xl p-5 flex flex-col items-center">
+        <div className="tntxk-3d-enter lg:col-span-5 bg-[var(--bg-input)] border border-[var(--border-hairline)] rounded-2xl p-5 flex flex-col items-center">
           <div className="w-full flex items-center justify-between mb-4">
             <span className="text-xs font-medium text-[var(--text-muted)]">Arraste para girar</span>
             <div className="flex items-center gap-1 p-1 bg-[var(--bg-elevated)] rounded-xl border border-[var(--border-hairline)]">

@@ -455,7 +455,7 @@ export const GlobalServersExplorer: React.FC<GlobalServersExplorerProps> = ({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="tntxk-3d-stage grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {data?.servers.map((srv) => {
             const saved = isSaved(srv.address);
             const isPtBr =
@@ -463,7 +463,7 @@ export const GlobalServersExplorer: React.FC<GlobalServersExplorerProps> = ({
             return (
               <article
                 key={srv.id}
-                className="group rounded-2xl bg-[var(--bg-input)] border border-[var(--border-hairline)] hover:border-[var(--accent-border)] overflow-hidden flex flex-col transition-colors"
+                className="tntxk-3d-card group rounded-2xl bg-[var(--bg-input)] border border-[var(--border-hairline)] hover:border-[var(--accent-border)] overflow-hidden flex flex-col transition-colors"
               >
                 {/* Banner with real server art + logo */}
                 <div className="relative h-24 w-full overflow-hidden bg-[#0e111f]">

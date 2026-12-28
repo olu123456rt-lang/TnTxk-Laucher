@@ -207,6 +207,9 @@ export default function App() {
   const [isClassicMode, setIsClassicMode] = useState<boolean>(() => !isDownloadSiteUrl() && isClassicLauncherUrl());
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const bgParallaxRef = React.useRef<HTMLImageElement | null>(null);
+  const [bgImgFailed, setBgImgFailed] = useState(false);
+  const [heroImgFailed, setHeroImgFailed] = useState(false);
 
   useEffect(() => {
     const onPopState = () => {
@@ -1586,8 +1589,8 @@ export default function App() {
   ];
 
   const useBlur = settings.transparentIslands && !settings.performanceMode;
-  const islandClass = `rounded-2xl ${
-    useBlur ? 'launcher-island launcher-island-blur' : 'launcher-island-solid'
+  const islandClass = `rounded-2xl tntxk-island-3d ${
+    useBlur ? 'tntxk-island-3d-blur' : ''
   }`;
 
   const otherAccounts = accounts.filter((a) => a.id !== activeAccount.id);
@@ -1718,14 +1721,36 @@ export default function App() {
 
   return (
     <div
-      className={`min-h-screen flex flex-col relative overflow-x-clip ${
+      onPointerMove={(e) => {
+        if (settings.performanceMode || e.pointerType === 'touch' || !bgParallaxRef.current) return;
+        const nx = (e.clientX / Math.max(window.innerWidth, 1) - 0.5) * -18;
+        const ny = (e.clientY / Math.max(window.innerHeight, 1) - 0.5) * -12;
+        bgParallaxRef.current.style.transform = `scale(1.08) translate3d(${nx}px, ${ny}px, 0)`;
+      }}
+      className={`tntxk-launcher-3d min-h-screen flex flex-col relative overflow-x-clip ${
         settings.cosmicBg && !settings.performanceMode ? 'tntxk-christmas-bg' : 'bg-[var(--bg-canvas)]'
       }`}
     >
-      {/* Subtle Christmas snowfall inside launcher when not in performance mode */}
+      {/* Full-bleed 3D Parallax Snowy Christmas Village Backdrop behind floating 2D panels */}
+      {!settings.performanceMode && !bgImgFailed && (
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+          <img
+            ref={bgParallaxRef}
+            src="/src/assets/images/christmas_hero_bg_1798368075764.jpg"
+            alt=""
+            referrerPolicy="no-referrer"
+            onError={() => setBgImgFailed(true)}
+            className="w-full h-full object-cover object-center opacity-35 will-change-transform transition-transform duration-300 ease-out"
+            style={{ transform: 'scale(1.08) translate3d(0px, 0px, 0)' }}
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#07110e]/70 via-[#07110e]/55 to-[#060e0c]/88" />
+        </div>
+      )}
+
+      {/* Subtle Christmas snowfall drifting behind floating 2D launcher panels */}
       {!settings.performanceMode && (
-        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[1] overflow-hidden">
-          {Array.from({ length: 24 }, (_, i) => (
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[2] overflow-hidden">
+          {Array.from({ length: 30 }, (_, i) => (
             <span
               key={i}
               className="tntxk-snowflake"
@@ -1734,10 +1759,10 @@ export default function App() {
                   left: `${(i * 41 + 7) % 100}%`,
                   width: `${2 + (i % 4)}px`,
                   height: `${2 + (i % 4)}px`,
-                  animationDuration: `${11 + ((i * 5) % 10)}s`,
+                  animationDuration: `${10 + ((i * 5) % 11)}s`,
                   animationDelay: `-${(i * 1.3) % 14}s`,
-                  '--flake-drift': `${(i % 2 === 0 ? 1 : -1) * (10 + ((i * 4) % 20))}px`,
-                  '--flake-opacity': `${0.32 + ((i % 4) * 0.1)}`,
+                  '--flake-drift': `${(i % 2 === 0 ? 1 : -1) * (12 + ((i * 4) % 22))}px`,
+                  '--flake-opacity': `${0.38 + ((i % 4) * 0.12)}`,
                 } as React.CSSProperties
               }
             />
@@ -1745,22 +1770,23 @@ export default function App() {
         </div>
       )}
 
-      {/* Compact Top Bar matching SKlauncher 4.x screenshot header */}
-      <header className="relative z-20 h-11 px-3 sm:px-4 flex items-center justify-between gap-8 shrink-0 border-b border-amber-200/15">
-        {/* Subtle unclipped fairy-light string under launcher header */}
+      {/* Compact Top Bar with twinkling Christmas fairy lights */}
+      <header className="relative z-20 h-12 px-3 sm:px-4 flex items-center justify-between gap-8 shrink-0 bg-[#081310]/82 border-b border-amber-200/20">
+        {/* Subtle unclipped fairy-light garland under launcher header */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute left-0 right-0 -bottom-[7px] h-3 flex items-center justify-around px-3"
+          className="pointer-events-none absolute left-0 right-0 -bottom-[8px] h-3.5 flex items-center justify-around px-3"
         >
-          {Array.from({ length: 26 }, (_, idx) => (
+          <span className="absolute left-0 right-0 top-[4px] h-px bg-emerald-900/75" />
+          {Array.from({ length: 28 }, (_, idx) => (
             <span
               key={idx}
-              className={`tntxk-bulb w-1.5 h-2 rounded-b-full rounded-t-[2px] ${
+              className={`tntxk-bulb relative z-10 w-1.5 h-2 rounded-b-full rounded-t-[2px] ${
                 idx % 3 === 0
-                  ? 'bg-[#f5d28a] shadow-[0_0_8px_1px_rgba(245,210,138,0.8)]'
+                  ? 'bg-[#f5d28a] shadow-[0_0_8px_1px_rgba(245,210,138,0.85)]'
                   : idx % 3 === 1
-                    ? 'bg-[#ef4444] shadow-[0_0_8px_1px_rgba(239,68,68,0.8)]'
-                    : 'bg-[#22c55e] shadow-[0_0_8px_1px_rgba(34,197,94,0.75)]'
+                    ? 'bg-[#ef4444] shadow-[0_0_8px_1px_rgba(239,68,68,0.82)]'
+                    : 'bg-[#22c55e] shadow-[0_0_8px_1px_rgba(34,197,94,0.8)]'
               }`}
               style={{ animationDelay: `${(idx * 0.31) % 2.6}s` }}
             />
@@ -1783,12 +1809,14 @@ export default function App() {
         </div>
 
         {/* Zone 2: Clean concise navigation links */}
-        <nav className="hidden md:flex items-center gap-5 text-xs font-medium text-[var(--text-secondary)]">
+        <nav className="hidden md:flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)]">
           <button
             type="button"
             onClick={() => setActiveTab('home')}
-            className={`whitespace-nowrap shrink-0 transition-colors ${
-              activeTab === 'home' ? 'text-[var(--text-primary)] font-semibold' : 'hover:text-[var(--text-primary)]'
+            className={`px-3 py-1.5 rounded-lg whitespace-nowrap shrink-0 transition-all ${
+              activeTab === 'home'
+                ? 'tntxk-btn-3d-pine text-amber-100 font-semibold'
+                : 'hover:text-[var(--text-primary)] hover:bg-white/[0.06]'
             }`}
           >
             Início
@@ -1796,8 +1824,10 @@ export default function App() {
           <button
             type="button"
             onClick={() => setActiveTab('mods')}
-            className={`whitespace-nowrap shrink-0 transition-colors ${
-              activeTab === 'mods' ? 'text-[var(--text-primary)] font-semibold' : 'hover:text-[var(--text-primary)]'
+            className={`px-3 py-1.5 rounded-lg whitespace-nowrap shrink-0 transition-all ${
+              activeTab === 'mods'
+                ? 'tntxk-btn-3d-pine text-amber-100 font-semibold'
+                : 'hover:text-[var(--text-primary)] hover:bg-white/[0.06]'
             }`}
           >
             Conteúdo
@@ -1805,8 +1835,10 @@ export default function App() {
           <button
             type="button"
             onClick={() => setActiveTab('amigos')}
-            className={`whitespace-nowrap shrink-0 transition-colors ${
-              activeTab === 'amigos' ? 'text-[var(--text-primary)] font-semibold' : 'hover:text-[var(--text-primary)]'
+            className={`px-3 py-1.5 rounded-lg whitespace-nowrap shrink-0 transition-all ${
+              activeTab === 'amigos'
+                ? 'tntxk-btn-3d-pine text-amber-100 font-semibold'
+                : 'hover:text-[var(--text-primary)] hover:bg-white/[0.06]'
             }`}
           >
             Servidores
@@ -1814,8 +1846,10 @@ export default function App() {
           <button
             type="button"
             onClick={() => setActiveTab('skins')}
-            className={`whitespace-nowrap shrink-0 transition-colors ${
-              activeTab === 'skins' ? 'text-[var(--text-primary)] font-semibold' : 'hover:text-[var(--text-primary)]'
+            className={`px-3 py-1.5 rounded-lg whitespace-nowrap shrink-0 transition-all ${
+              activeTab === 'skins'
+                ? 'tntxk-btn-3d-pine text-amber-100 font-semibold'
+                : 'hover:text-[var(--text-primary)] hover:bg-white/[0.06]'
             }`}
           >
             Skins
@@ -1823,8 +1857,10 @@ export default function App() {
           <button
             type="button"
             onClick={() => setActiveTab('instances')}
-            className={`whitespace-nowrap shrink-0 transition-colors ${
-              activeTab === 'instances' ? 'text-[var(--text-primary)] font-semibold' : 'hover:text-[var(--text-primary)]'
+            className={`px-3 py-1.5 rounded-lg whitespace-nowrap shrink-0 transition-all ${
+              activeTab === 'instances'
+                ? 'tntxk-btn-3d-pine text-amber-100 font-semibold'
+                : 'hover:text-[var(--text-primary)] hover:bg-white/[0.06]'
             }`}
           >
             Biblioteca
@@ -1933,8 +1969,8 @@ export default function App() {
         </div>
       )}
 
-      {/* Three-Column Island Workspace */}
-      <div className="relative z-10 flex-1 flex gap-3 p-2.5 sm:p-3 min-h-0">
+      {/* Three-Column Floating 3D+2D Island Workspace */}
+      <div className="relative z-10 flex-1 flex gap-3 p-2.5 sm:p-3.5 pt-4 min-h-0">
         {/* Left Compact Icon Rail matching SKlauncher 4.x */}
         <aside
           className={`hidden lg:flex w-[66px] shrink-0 flex-col items-center justify-between py-3 px-2 relative z-30 ${islandClass}`}
@@ -2119,10 +2155,10 @@ export default function App() {
                     onDoubleClick={() => {
                       if (settings.doubleClickToLaunch) handlePlayInstance(inst);
                     }}
-                    className={`group relative w-10 h-10 rounded-xl flex items-center justify-center transition-all border ${
+                    className={`group relative w-10 h-10 rounded-xl flex items-center justify-center transition-all border hover:-translate-y-0.5 ${
                       selected
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] shadow-md'
-                        : 'border-transparent hover:bg-white/[0.06]'
+                        ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] shadow-[inset_0_1px_0_rgba(255,230,230,0.22),0_4px_12px_-4px_rgba(220,38,38,0.5)]'
+                        : 'border-transparent hover:border-amber-200/20 hover:bg-white/[0.07]'
                     }`}
                     aria-label={inst.name}
                   >
@@ -2162,51 +2198,89 @@ export default function App() {
         <main className={`flex-1 min-w-0 p-4 sm:p-7 pb-20 lg:pb-7 overflow-y-auto ${islandClass}`}>
           {activeTab === 'home' && (
             <div className="space-y-6">
-              {/* Top Greeting + Library Shortcut matching screenshot 1 */}
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h1 className="text-2xl sm:text-3xl font-bold text-[var(--text-primary)] tracking-tight text-balance">
+              {/* Hybrid 3D + 2D Decorated Christmas Hero Banner */}
+              <div className="tntxk-3d-enter relative overflow-hidden rounded-2xl border border-amber-200/25 p-5 sm:p-7 min-h-[196px] flex flex-col justify-between gap-5 bg-[#0b1916] shadow-[0_22px_48px_-22px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,244,214,0.22)]">
+                {!heroImgFailed ? (
+                  <img
+                    src="/src/assets/images/christmas_hero_bg_1798368075764.jpg"
+                    alt="Vila nevada de Natal em estilo voxel com árvore iluminada"
+                    referrerPolicy="no-referrer"
+                    onError={() => setHeroImgFailed(true)}
+                    className={`pointer-events-none absolute inset-0 w-full h-full object-cover object-center opacity-75 ${
+                      settings.performanceMode ? '' : 'tntxk-hero-drift'
+                    }`}
+                  />
+                ) : (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#123026] via-[#0b1916] to-[#261113]"
+                  />
+                )}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#07110e]/88 via-[#07110e]/64 to-[#07110e]/28"
+                />
+
+                {/* Minimal Holly Accent SVG (top-right corner decoration) */}
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 64 40"
+                  className="pointer-events-none absolute top-2.5 right-3 w-14 h-9 opacity-90 drop-shadow-[0_2px_6px_rgba(0,0,0,0.6)]"
+                >
+                  <path d="M28 20 C18 6, 8 10, 4 18 C12 20, 14 26, 26 22 Z" fill="#166534" stroke="#86efac" strokeWidth="0.8" strokeOpacity="0.45" />
+                  <path d="M36 20 C46 6, 56 10, 60 18 C52 20, 50 26, 38 22 Z" fill="#15803d" stroke="#86efac" strokeWidth="0.8" strokeOpacity="0.45" />
+                  <circle cx="32" cy="18" r="4.2" fill="#dc2626" />
+                  <circle cx="27.5" cy="23.5" r="3.8" fill="#b91c1c" />
+                  <circle cx="36.5" cy="23.5" r="3.8" fill="#ef4444" />
+                  <circle cx="31" cy="16.8" r="1.1" fill="#fecaca" opacity="0.8" />
+                </svg>
+
+                <div className="relative z-10 max-w-xl space-y-1.5">
+                  <div className="text-xs font-medium text-[#f5d28a] drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                    Edição Especial de Natal · v{CURRENT_APP_VERSION}
+                  </div>
+                  <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight text-balance drop-shadow-[0_3px_16px_rgba(0,0,0,0.85)]">
                     {getGreetingByHour()}, {activeAccount.username}
                   </h1>
-                  <p className="text-xs sm:text-sm text-[var(--text-muted)] mt-0.5">
-                    TnTxk Launcher · Edição de Natal · Criador:{' '}
-                    <span className="font-semibold text-[var(--text-primary)]">luigifgiko</span> ·{' '}
-                    {activeAccount.type === 'microsoft' ? 'Conta Microsoft' : 'Modo Offline'}
+                  <p className="text-xs sm:text-sm text-slate-200/90 drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
+                    Criador:{' '}
+                    <span className="font-semibold text-white">luigifgiko</span> ·{' '}
+                    {activeAccount.type === 'microsoft' ? 'Conta Microsoft' : 'Modo Offline'} · Feliz Natal!
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('instances')}
-                    className="flex items-center gap-3 px-4 py-2.5 rounded-xl bg-[var(--bg-input)] hover:bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-left transition-colors"
-                  >
-                    <Archive className="w-5 h-5 text-[var(--text-secondary)] shrink-0" />
-                    <div>
-                      <div className="text-xs font-bold text-[var(--text-primary)] leading-tight">
-                        Navegar na Biblioteca
-                      </div>
-                      <div className="text-[11px] text-[var(--text-muted)] leading-tight">
-                        Explorar as suas {instances.length} instâncias
-                      </div>
-                    </div>
-                  </button>
-
+                <div className="relative z-10 flex flex-wrap items-center gap-3 pt-1">
                   {activeInstance && (
                     <button
                       type="button"
                       onClick={() => handlePlayInstance(activeInstance)}
-                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs sm:text-sm font-bold shadow-lg transition-colors whitespace-nowrap"
+                      className="tntxk-btn-3d inline-flex items-center gap-2 px-6 py-3 rounded-xl text-white text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer"
                     >
                       <Play className="w-4 h-4 fill-current" />
-                      Jogar {activeInstance.mcVersion}
+                      <span>Jogar {activeInstance.mcVersion}</span>
                     </button>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('instances')}
+                    className="tntxk-btn-3d-pine flex items-center gap-3 px-4 py-2.5 rounded-xl text-left cursor-pointer"
+                  >
+                    <Archive className="w-4 h-4 text-[#f5d28a] shrink-0" />
+                    <div>
+                      <div className="text-xs font-bold text-white leading-tight">
+                        Biblioteca
+                      </div>
+                      <div className="text-[11px] text-slate-300/85 leading-tight">
+                        {instances.length} instâncias salvas
+                      </div>
+                    </div>
+                  </button>
                 </div>
               </div>
 
               {/* Quick Play Bar matching screenshot 1 */}
-              <div className="px-4 py-3 rounded-2xl bg-[var(--bg-input)] border border-[var(--border-hairline)] flex flex-wrap items-center gap-3">
+              <div className="tntxk-3d-enter px-4 py-3 rounded-2xl bg-[var(--bg-input)] border border-[var(--border-hairline)] flex flex-wrap items-center gap-3">
                 <div className="flex items-center gap-2 pr-3 border-r border-[var(--border-hairline)] text-xs font-semibold text-[var(--text-secondary)] whitespace-nowrap">
                   <LayoutGrid className="w-4 h-4" />
                   <span>Quick Play</span>
@@ -2221,15 +2295,15 @@ export default function App() {
                         type="button"
                         onClick={() => handlePlayInstance(inst)}
                         title={`Jogar ${inst.name} (${inst.mcVersion})`}
-                        className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-xs font-medium transition-colors ${
+                        className={`tntxk-btn-3d-pine flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer ${
                           isSelected
-                            ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--text-primary)]'
-                            : 'bg-[var(--bg-elevated)]/60 border-transparent hover:border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                            ? 'ring-1 ring-[#f5d28a]/55 text-white'
+                            : 'text-slate-200 hover:text-white'
                         }`}
                       >
                         <InstanceIcon iconId={inst.iconId} customUrl={inst.customIconDataUrl} size={24} />
                         <span className="truncate max-w-[140px]">{inst.name}</span>
-                        <Play className="w-3 h-3 text-[var(--accent)] fill-current shrink-0" />
+                        <Play className="w-3 h-3 text-[#f5d28a] fill-current shrink-0" />
                       </button>
                     );
                   })}
@@ -2262,7 +2336,7 @@ export default function App() {
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="tntxk-3d-stage grid grid-cols-1 md:grid-cols-3 gap-4">
                   {homeShowcase.map((card) => {
                     const isCF = card.source === 'curseforge';
                     return (
@@ -2277,7 +2351,7 @@ export default function App() {
                           }));
                           setActiveTab('mods');
                         }}
-                        className="text-left rounded-2xl bg-[var(--bg-input)] border border-[var(--border-hairline)] hover:border-[var(--accent-border)] overflow-hidden flex flex-col justify-between transition-colors group"
+                        className="tntxk-3d-card text-left rounded-2xl bg-[var(--bg-input)] border border-[var(--border-hairline)] hover:border-[var(--accent-border)] overflow-hidden flex flex-col justify-between group"
                       >
                         <div>
                           <div className="relative h-32 overflow-hidden bg-[var(--bg-elevated)]">
@@ -2560,7 +2634,7 @@ export default function App() {
                   </p>
                 </div>
               ) : libraryViewMode === 'grid' ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="tntxk-3d-stage grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {filteredInstances.map((inst) => {
                     const reqJava = getRequiredJavaVersion(inst.mcVersion);
                     const javaInstalled = javaRuntimes.find((r) => r.version === reqJava)?.installed;
@@ -2573,7 +2647,7 @@ export default function App() {
                           setActiveInstanceId(inst.id);
                           setActiveTab('instance_detail');
                         }}
-                        className={`cursor-pointer rounded-2xl p-4 border flex flex-col justify-between gap-4 transition-colors group ${
+                        className={`tntxk-3d-card cursor-pointer rounded-2xl p-4 border flex flex-col justify-between gap-4 transition-colors group ${
                           isSelected
                             ? 'bg-[var(--accent-soft)] border-[var(--accent-border)]'
                             : 'bg-[var(--bg-input)] border-[var(--border-hairline)] hover:border-[var(--border-strong)]'

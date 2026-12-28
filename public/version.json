@@ -1,14 +1,41 @@
 {
-  "version": "2.3.19",
-  "releasedAt": "27/12/2026",
-  "title": "Atualização v2.3.19 — Edição Especial de Natal Completa",
-  "summary": "Site oficial (/download) e launcher principal (/) atualizados para o Natal com vila nevada em destaque, cordão de luzinhas corrigido com brilho suave, neve visível e notícia de Natal no lugar de Halloween.",
+  "version": "2.3.22",
+  "releasedAt": "28/12/2026",
+  "title": "Atualização v2.3.22 — Launcher Inteiro em 3D + 2D de Natal",
+  "summary": "O visual híbrido 3D + 2D de Natal agora vale para o launcher inteiro: Início, Conteúdo, Servidores, Skins, Biblioteca, Console, Java, barra lateral, menus e modais.",
   "highlights": [
-    "Cenário nevado de Natal bem visível no banner principal e na chamada final do site.",
-    "Cordão de luzinhas natalinas corrigido (sem corte) com brilho suave no topo do site e do launcher.",
-    "Card antigo 'Halloween nos Realms & Mapas' trocado por 'Natal nos Realms & Mapas' no launcher."
+    "Todas as abas, cards, botões e campos unificados no visual 3D + 2D de Natal (pinheiro, vermelho carmesim e dourado).",
+    "Botões principais e secundários com relevo 3D tátil, modais em vidro fosco elevado e campos com profundidade interna.",
+    "Cards da Biblioteca, Conteúdo, Servidores e Java com inclinação 3D suave ao passar o mouse."
   ],
   "history": [
+    {
+      "version": "2.3.22",
+      "releasedAt": "28/12/2026",
+      "notes": [
+        "Visual 3D + 2D de Natal estendido para o launcher inteiro (Conteúdo, Servidores, Skins, Biblioteca, Console, Java, barra lateral e modais).",
+        "Botões, cards e campos unificados em vermelho natalino, pinheiro e dourado com relevo e brilho de borda.",
+        "Modal de contas e janelas de configuração integrados ao tema natalino."
+      ]
+    },
+    {
+      "version": "2.3.21",
+      "releasedAt": "28/12/2026",
+      "notes": [
+        "Removida a caixa 3D separada da tela inicial.",
+        "Launcher inteiro reestilizado em 3D + 2D de Natal com painéis translúcidos sobre vila nevada em paralaxe, botões 3D táteis e decoração natalina.",
+        "Cards de recomendações e notícias com efeito 3D suave ao passar o mouse."
+      ]
+    },
+    {
+      "version": "2.3.20",
+      "releasedAt": "28/12/2026",
+      "notes": [
+        "Vila de Natal em 3D interativa integrada ao launcher principal com árvore iluminada, cabana, presentes, boneco de neve, trenó voando e neve 3D.",
+        "Controles recolhíveis de câmera (Vila, Árvore, Cabana, Órbita), neve, luzes e botão Tela Cheia 3D.",
+        "Efeito de inclinação 3D suave nos cards do launcher e transições de entrada."
+      ]
+    },
     {
       "version": "2.3.19",
       "releasedAt": "27/12/2026",
