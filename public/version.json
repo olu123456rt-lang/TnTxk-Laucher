@@ -1,14 +1,41 @@
 {
-  "version": "2.3.27",
-  "releasedAt": "28/12/2026",
-  "title": "Atualização v2.3.27 — Kit APK TnTxk Mobile (Base MojoLauncher)",
-  "summary": "Novo workflow real do GitHub Actions e Kit APK (.zip) para compilar seu próprio TnTxk-Launcher-Android.apk baseado no MojoLauncher open-source, abrindo o Minecraft Java direto no app.",
+  "version": "2.3.30",
+  "releasedAt": "29/12/2026",
+  "title": "Atualização v2.3.30 — Aplicativo Windows TnTxk Launcher.exe",
+  "summary": "Novo aplicativo Windows real em Electron (tipo SKLauncher): gera TnTxk Launcher Setup.exe e TnTxk Launcher.exe com janela própria, ícone TNT e motor interno embutido — sem precisar de TnTxk-Executor.bat separado.",
   "highlights": [
-    "Workflow real .github/workflows/build-tntxk-apk.yml incluído no repositório para compilar seu APK no GitHub Actions.",
-    "Endpoint e botão 'Baixar Kit APK (.zip)' no site e no TnTxk Celular com guia em português e ícone oficial.",
-    "Remoção do download automático de .mrpack ao tocar em Jogar no celular e links atualizados para MojoLauncher e Zalith 2."
+    "Novo aplicativo Windows desktop/ (Electron) com motor interno embutido que instala Java, Minecraft, mods e loaders direto no PC.",
+    "Workflow .github/workflows/build-tntxk-exe.yml para gerar TnTxk Launcher Setup.exe (instalador com atalho) e TnTxk Launcher.exe (portátil).",
+    "Aba Baixar → Windows do site oficial atualizada com o botão 'Baixar Kit EXE (.zip)' e guia passo a passo."
   ],
   "history": [
+    {
+      "version": "2.3.30",
+      "releasedAt": "29/12/2026",
+      "notes": [
+        "Criado desktop/main.cjs e desktop/package.json (Electron + electron-builder) com splash screen, ícone oficial tntxk-logo.ico e servidor interno embutido.",
+        "Criado workflow .github/workflows/build-tntxk-exe.yml (windows-latest) e endpoint GET /api/windows/exe-kit.",
+        "Server.ts preparado para empacotamento standalone (import dinâmico do Vite, HOST e TNTXK_DIST_DIR configuráveis)."
+      ]
+    },
+    {
+      "version": "2.3.29",
+      "releasedAt": "29/12/2026",
+      "notes": [
+        "Novo motor de áudio local (src/utils/tntxkMusic.ts) com piano de feltro, celesta natalina, marimba, pad suave e reverb em estéreo.",
+        "3 faixas originais em loop: Neve em Blocos (74 BPM), Vila de Pinheiro (102 BPM) e Energia TnTxk (118 BPM).",
+        "Player flutuante Rádio TnTxk com visualizador de barras, volume/mudo e exportação real em .wav (2 loops completos)."
+      ]
+    },
+    {
+      "version": "2.3.28",
+      "releasedAt": "29/12/2026",
+      "notes": [
+        "Workflow .github/workflows/build-tntxk-apk.yml atualizado para instalar Pillow, gerar ícone adaptativo TNT (mipmap-anydpi-v26) e aparecer na gaveta de apps do Android 8 ao 15.",
+        "Empacotamento sempre escolhe o APK completo com Java integrado (ignora *noruntime*) e aumenta timeout para 50 minutos.",
+        "Guia README-GERAR-APK.md, TnTxk Celular e aba Celular do site atualizados para v2.3.28."
+      ]
+    },
     {
       "version": "2.3.27",
       "releasedAt": "28/12/2026",

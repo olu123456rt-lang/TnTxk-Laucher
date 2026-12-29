@@ -891,18 +891,18 @@ export const MobileLauncherView: React.FC<MobileLauncherViewProps> = ({
             {/* Real Standalone APK Build Kit (GitHub Actions + MojoLauncher) */}
             <article className="rounded-2xl p-4 bg-[#140e10]/95 border border-[#dc2626]/45 space-y-3">
               <div className="text-[10px] font-mono text-[#f0c980]">
-                Igual ao MojoLauncher · Abre o Mine direto no app
+                Fica na aba de apps do celular · Igual ao MojoLauncher
               </div>
               <h2 className="font-display text-lg font-bold text-white">
-                Gerar TnTxk-Launcher.apk próprio
+                TnTxk-Launcher.apk (Baixa e abre tudo sozinho)
               </h2>
               <p className="text-xs text-slate-300/90 leading-relaxed">
-                O navegador não compila APK sozinho, então criamos o <strong className="text-white">workflow real do GitHub Actions</strong> baseado no código aberto do <strong className="text-white">MojoLauncher</strong> com o nome e o ícone do TnTxk. Depois de enviar a <strong>v2.3.27</strong> para o GitHub:
+                O <strong className="text-white">TnTxk-Launcher-Android.apk</strong> fica instalado na <strong className="text-white">aba de aplicativos do seu celular</strong> com o ícone TNT do TnTxk. Quando você cria uma instância e aperta Jogar, ele <strong className="text-emerald-300">baixa Java, Minecraft, bibliotecas, Fabric/Forge e mods sozinho</strong> e abre o jogo direto dentro dele — exatamente igual ao MojoLauncher!
               </p>
               <ol className="text-xs text-slate-200 space-y-1 list-decimal list-inside">
-                <li>Abra seu repositório no GitHub → aba <strong>Actions</strong></li>
+                <li>Envie a <strong>v2.3.28</strong> para o seu GitHub → aba <strong>Actions</strong></li>
                 <li>Clique em <strong>Build TnTxk Android APK (Base MojoLauncher)</strong> → <strong>Run workflow</strong></li>
-                <li>Espere ~10 min e baixe <strong>TnTxk-Launcher-Android.apk</strong> em Artifacts</li>
+                <li>Espere ficar verde, baixe <strong>TnTxk-Launcher-Android.apk</strong> em Artifacts e instale no celular</li>
               </ol>
               <a
                 href={`/api/mobile/apk-kit?ramGb=${deviceRamGb}&gpu=${selectedGpu}`}

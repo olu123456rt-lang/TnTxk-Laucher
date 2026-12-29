@@ -1,0 +1,74 @@
+{
+  "name": "tntxk-launcher-desktop",
+  "productName": "TnTxk Launcher",
+  "version": "2.3.30",
+  "description": "TnTxk Launcher — Aplicativo Windows independente (sem executor separado) com suporte a Minecraft Java, mods Modrinth/CurseForge, skins, Java automático e Rádio TnTxk.",
+  "author": "luigifgiko",
+  "main": "main.cjs",
+  "scripts": {
+    "build:win": "electron-builder --win nsis portable"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.luigifgiko.tntxklauncher",
+    "productName": "TnTxk Launcher",
+    "copyright": "TnTxk Launcher — Criador: luigifgiko",
+    "directories": {
+      "output": "../dist-exe"
+    },
+    "files": [
+      "main.cjs",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../desktop-dist",
+        "to": "app-server"
+      },
+      {
+        "from": "../dist",
+        "to": "app-dist"
+      },
+      {
+        "from": "../public/tntxk-logo.ico",
+        "to": "public/tntxk-logo.ico"
+      },
+      {
+        "from": "../public/version.json",
+        "to": "public/version.json"
+      }
+    ],
+    "win": {
+      "icon": "../public/tntxk-logo.ico",
+      "artifactName": "${productName} ${version} ${target}.${ext}",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowElevation": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "TnTxk Launcher",
+      "installerIcon": "../public/tntxk-logo.ico",
+      "uninstallerIcon": "../public/tntxk-logo.ico",
+      "installerHeaderIcon": "../public/tntxk-logo.ico",
+      "artifactName": "TnTxk Launcher Setup.exe"
+    },
+    "portable": {
+      "artifactName": "TnTxk Launcher.exe"
+    }
+  }
+}

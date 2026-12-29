@@ -6,7 +6,6 @@ import path from 'path';
 import zlib from 'zlib';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
-import { createServer as createViteServer } from 'vite';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -306,14 +305,14 @@ async function startServer() {
     }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     return res.json({
-      version: '2.3.27',
-      releasedAt: '28/12/2026',
-      title: 'TnTxk Launcher v2.3.27 — Kit APK TnTxk Mobile (Base MojoLauncher)',
-      summary: 'Novo Kit oficial para compilar seu próprio TnTxk-Launcher-Android.apk (baseado no MojoLauncher open-source) via GitHub Actions, com nome e ícone do TnTxk e ajustes Turbo FPS.',
+      version: '2.3.30',
+      releasedAt: '29/12/2026',
+      title: 'TnTxk Launcher v2.3.30 — Aplicativo Windows TnTxk Launcher.exe',
+      summary: 'Novo app desktop Windows em Electron (tipo SKLauncher): abre em janela própria com motor interno embutido (sem precisar de TnTxk-Executor.bat separado) e gera TnTxk Launcher Setup.exe + TnTxk Launcher.exe.',
       highlights: [
-        'Workflow real .github/workflows/build-tntxk-apk.yml pronto para compilar seu próprio APK no GitHub.',
-        'Download do Kit APK (.zip) com guia em português, ícone oficial e flags JVM Turbo FPS.',
-        'Instala lado a lado no Android e abre o Minecraft Java direto dentro do próprio app.',
+        'Novo projeto desktop/ (Electron) que embute todo o launcher e o motor Windows em um único .exe.',
+        'Workflow .github/workflows/build-tntxk-exe.yml para compilar TnTxk Launcher Setup.exe e TnTxk Launcher.exe.',
+        'Novo botão e kit GET /api/windows/exe-kit na aba Windows do site oficial (/download).',
       ],
       history: [],
     });
@@ -1464,18 +1463,18 @@ exec python3 "$ROOT_DIR/bridge.py"
 
     const readmePtBr = `# Como gerar o SEU ${appName}.apk (Igual ao MojoLauncher)
 
-Este kit cria um **aplicativo Android (.apk) real e independente** baseado no codigo aberto do **MojoLauncher** (fork do PojavLauncher), ja com o nome **${appName}** e o icone oficial do TnTxk.
+Este kit cria um **aplicativo Android (.apk) real e independente** baseado no codigo aberto do **MojoLauncher** (fork do PojavLauncher), ja com o nome **${appName}** e o **icone TNT adaptativo do TnTxk** na gaveta de aplicativos do celular.
 
-O APK gerado **abre o Minecraft Java direto dentro dele** no celular, sem precisar instalar outro app por fora!
+O APK gerado **baixa Java, Minecraft, bibliotecas, Fabric/Forge e mods automaticamente** quando voce cria uma instancia e aperta Jogar — abrindo o jogo direto dentro dele!
 
 ## Passo a passo (gratis pelo GitHub, sem programar)
 
-1. Envie esta atualizacao (**v2.3.27**) para o seu repositorio no GitHub (\`.github/workflows/build-tntxk-apk.yml\` ja vai junto!).
+1. Envie esta atualizacao (**v2.3.28**) para o seu repositorio no GitHub (\`.github/workflows/build-tntxk-apk.yml\` ja vai junto!).
 2. Abra o seu repositorio no GitHub e toque na aba **Actions**.
 3. No menu da esquerda, clique em **Build TnTxk Android APK (Base MojoLauncher)**.
-4. Clique em **Run workflow** (botao azul/verde) e aguarde cerca de 10 minutos ate ficar verde.
+4. Clique em **Run workflow** e aguarde ficar verde (o workflow ja seleciona automaticamente o APK completo com Java embutido).
 5. Role ate **Artifacts** no final da pagina e baixe **TnTxk-Launcher-Android-APK**.
-6. Descompacte o zip no celular, toque em \`TnTxk-Launcher-Android.apk\` e instale!
+6. Descompacte o zip no celular, toque em \`TnTxk-Launcher-Android.apk\` e instale — ele vai aparecer na aba dos seus aplicativos com o icone do TnTxk!
 
 ## Configuracao Turbo FPS recomendada para o seu celular
 
@@ -1531,6 +1530,57 @@ Codigo base do motor Android: https://github.com/MojoLauncher/MojoLauncher
     const zipBuf = createZipBuffer(zipEntries);
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', 'attachment; filename="TnTxk-Android-APK-Kit.zip"');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(zipBuf);
+  });
+
+  // Downloadable GitHub Actions kit to compile a standalone Windows app (TnTxk Launcher.exe + Setup.exe)
+  app.get('/api/windows/exe-kit', (_req, res) => {
+    const wfPath = path.join(process.cwd(), '.github', 'workflows', 'build-tntxk-exe.yml');
+    const mainPath = path.join(process.cwd(), 'desktop', 'main.cjs');
+    const pkgPath = path.join(process.cwd(), 'desktop', 'package.json');
+    const icoPath = path.join(process.cwd(), 'public', 'tntxk-logo.ico');
+
+    const readmePtBr = `# Como gerar o SEU TnTxk Launcher.exe (Igual ao SKLauncher)
+
+Este kit cria um **aplicativo Windows real (.exe)** — sem precisar de \`TnTxk-Executor.bat\` separado!
+O **TnTxk Launcher.exe** abre em uma janela propria com o icone TNT do TnTxk, inicia o motor interno automaticamente e instala Java, Minecraft, mods (Modrinth/CurseForge), Forge/Fabric/NeoForge/Quilt, skins e a Radio TnTxk tudo dentro dele.
+
+Arquivos gerados:
+- **TnTxk Launcher Setup.exe** — instalador completo (cria atalho na Area de Trabalho e Menu Iniciar automaticamente).
+- **TnTxk Launcher.exe** — versao portatil (basta dar dois cliques para abrir, estilo SKLauncher).
+
+## Passo a passo (gratis pelo GitHub, sem programar)
+
+1. Envie esta atualizacao (**v2.3.30**) para o seu repositorio no GitHub (\`desktop/\` e \`.github/workflows/build-tntxk-exe.yml\` ja vao junto!).
+2. Abra o seu repositorio no GitHub e clique na aba **Actions**.
+3. No menu da esquerda, clique em **Build TnTxk Windows EXE**.
+4. Clique em **Run workflow** e aguarde ficar verde (~5 a 8 minutos).
+5. Role ate **Artifacts** no final da pagina e baixe **TnTxk-Launcher-Windows-EXE**.
+6. Descompacte o zip no seu PC e abra **TnTxk Launcher Setup.exe** (ou **TnTxk Launcher.exe**).
+
+Criado para o TnTxk Launcher (Criador: luigifgiko).
+`;
+
+    const zipEntries: Array<{ name: string; data: Buffer }> = [
+      { name: 'README-GERAR-EXE.md', data: Buffer.from(readmePtBr, 'utf8') },
+    ];
+    if (fs.existsSync(wfPath)) {
+      zipEntries.push({ name: '.github/workflows/build-tntxk-exe.yml', data: fs.readFileSync(wfPath) });
+    }
+    if (fs.existsSync(mainPath)) {
+      zipEntries.push({ name: 'desktop/main.cjs', data: fs.readFileSync(mainPath) });
+    }
+    if (fs.existsSync(pkgPath)) {
+      zipEntries.push({ name: 'desktop/package.json', data: fs.readFileSync(pkgPath) });
+    }
+    if (fs.existsSync(icoPath)) {
+      zipEntries.push({ name: 'public/tntxk-logo.ico', data: fs.readFileSync(icoPath) });
+    }
+
+    const zipBuf = createZipBuffer(zipEntries);
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', 'attachment; filename="TnTxk-Windows-EXE-Kit.zip"');
     res.setHeader('Cache-Control', 'no-store');
     res.send(zipBuf);
   });
@@ -3883,13 +3933,14 @@ Codigo base do motor Android: https://github.com/MojoLauncher/MojoLauncher
   });
 
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.resolve(__dirname, 'dist');
+    const distPath = process.env.TNTXK_DIST_DIR || path.resolve(__dirname, 'dist');
     app.use(
       express.static(distPath, {
         setHeaders: (res, filePath) => {
@@ -3914,8 +3965,9 @@ Codigo base do motor Android: https://github.com/MojoLauncher/MojoLauncher
   }
 
   const port = Number(process.env.PORT) || 3000;
-  app.listen(port, '0.0.0.0', () => {
-    console.log(`TnTxk Launcher server running on port ${port}`);
+  const host = process.env.HOST || '0.0.0.0';
+  app.listen(port, host, () => {
+    console.log(`TnTxk Launcher server running on http://${host}:${port}`);
   });
 }
 

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       app_name:
-        description: 'Nome do aplicativo no celular'
+        description: 'Nome do aplicativo na gaveta de apps do celular'
         required: true
         default: 'TnTxk Launcher'
       application_id_suffix:
@@ -18,7 +18,7 @@ permissions:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
 
     steps:
       - name: Checkout repository (optional local assets)
@@ -33,11 +33,14 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
+      - name: Install Pillow for TnTxk launcher icon
+        run: python3 -m pip install --quiet pillow || true
+
       - name: Clone open-source MojoLauncher
         run: |
           git clone --depth 1 --recurse-submodules https://github.com/MojoLauncher/MojoLauncher.git mojo-src
 
-      - name: Apply TnTxk Launcher branding
+      - name: Apply TnTxk Launcher branding and app drawer icon
         env:
           APP_NAME: ${{ github.event.inputs.app_name || 'TnTxk Launcher' }}
           ID_SUFFIX: ${{ github.event.inputs.application_id_suffix || 'tntxk' }}
@@ -61,12 +64,12 @@ jobs:
                   strings_file.write_text(updated, encoding="utf-8")
                   print(f"Updated app_name in {strings_file}")
 
-          # Also apply custom TnTxk icon if present in this repo
+          # Apply custom TnTxk icon to both legacy mipmaps and Android 8+ adaptive icons
           icon_src = pathlib.Path("public/pwa-512x512.png")
           if icon_src.exists():
               try:
                   from PIL import Image
-                  img = Image.open(icon_src).convert("RGBA")
+                  src = Image.open(icon_src).convert("RGBA")
                   sizes = {
                       "mipmap-mdpi": 48,
                       "mipmap-hdpi": 72,
@@ -76,14 +79,40 @@ jobs:
                   }
                   for folder, px in sizes.items():
                       target_dir = root / folder
-                      if target_dir.exists():
-                          for name in ("ic_launcher.png", "ic_launcher_round.png"):
-                              out = target_dir / name
-                              if out.exists():
-                                  img.resize((px, px), Image.Resampling.LANCZOS).save(out, "PNG")
-                                  print(f"Replaced {out}")
+                      target_dir.mkdir(parents=True, exist_ok=True)
+                      resized = src.resize((px, px), Image.Resampling.LANCZOS)
+                      for name in ("ic_launcher.png", "ic_launcher_round.png"):
+                          resized.save(target_dir / name, "PNG")
+                      print(f"Saved legacy icons in {target_dir}")
+
+                  # Create padded adaptive foreground + solid dark background for Android 8-15 app drawer
+                  drawable_dir = root / "drawable"
+                  drawable_dir.mkdir(parents=True, exist_ok=True)
+                  canvas = Image.new("RGBA", (432, 432), (10, 18, 16, 255))
+                  inner = src.resize((276, 276), Image.Resampling.LANCZOS)
+                  canvas.paste(inner, (78, 78), inner)
+                  canvas.save(drawable_dir / "tntxk_adaptive_fg.png", "PNG")
+
+                  anydpi_dir = root / "mipmap-anydpi-v26"
+                  anydpi_dir.mkdir(parents=True, exist_ok=True)
+                  adaptive_xml = """<?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/tntxk_icon_bg" />
+              <foreground android:drawable="@drawable/tntxk_adaptive_fg" />
+          </adaptive-icon>
+          """
+                  for xml_name in ("ic_launcher.xml", "ic_launcher_round.xml"):
+                      (anydpi_dir / xml_name).write_text(adaptive_xml, encoding="utf-8")
+
+                  values_dir = root / "values"
+                  values_dir.mkdir(parents=True, exist_ok=True)
+                  (values_dir / "tntxk_colors.xml").write_text(
+                      '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="tntxk_icon_bg">#0A1210</color>\n</resources>\n',
+                      encoding="utf-8",
+                  )
+                  print("Applied Android 8+ adaptive TnTxk icon")
               except Exception as exc:
-                  print(f"Icon resize skipped: {exc}")
+                  print(f"Icon update skipped: {exc}")
 
           if suffix:
               gradle_file = pathlib.Path("mojo-src/app_mojo/build.gradle")
@@ -99,21 +128,27 @@ jobs:
                       print(f"Added debug applicationIdSuffix .{suffix}")
           PY
 
-      - name: Build TnTxk Android APK
+      - name: Build Full TnTxk Android APK (with Java runtime)
         working-directory: mojo-src
         run: |
           chmod +x gradlew
           ./gradlew :app_mojo:assembleDebug --no-daemon
 
-      - name: Rename APK output
+      - name: Pick full runtime APK and rename
         run: |
           mkdir -p dist-apk
-          FOUND=$(find mojo-src/app_mojo/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          echo "=== APKs found ==="
+          find mojo-src/app_mojo/build/outputs/apk/debug -name "*.apk" -exec ls -lh {} \;
+          FOUND=$(find mojo-src/app_mojo/build/outputs/apk/debug -name "*.apk" ! -iname "*noruntime*" | head -n 1)
+          if [ -z "$FOUND" ]; then
+            FOUND=$(find mojo-src/app_mojo/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          fi
           if [ -z "$FOUND" ]; then
             echo "No APK produced"
             exit 1
           fi
           cp "$FOUND" dist-apk/TnTxk-Launcher-Android.apk
+          echo "Selected APK: $FOUND"
           ls -lh dist-apk/TnTxk-Launcher-Android.apk
 
       - name: Upload TnTxk Android APK Artifact

@@ -40,6 +40,7 @@ import { JavaPromptModal } from './components/JavaPromptModal';
 import { JavaSystemView } from './components/JavaSystemView';
 import { MinecraftCharacterCanvas } from './components/MinecraftCharacterCanvas';
 import { MobileLauncherView } from './components/MobileLauncherView';
+import { MusicPlayer } from './components/MusicPlayer';
 import { ModsManagerView } from './components/ModsManagerView';
 import { PlayConfirmModal } from './components/PlayConfirmModal';
 import { ContentFilterState, RightPanel } from './components/RightPanel';
@@ -1728,6 +1729,7 @@ export default function App() {
             </div>
           </div>
         )}
+        <MusicPlayer variant="site" />
       </>
     );
   }
@@ -1802,6 +1804,7 @@ export default function App() {
             </div>
           </div>
         )}
+        <MusicPlayer variant="mobile" />
       </>
     );
   }
@@ -1889,6 +1892,7 @@ export default function App() {
           onCancel={() => setConfirmingPlayInstance(null)}
           onConfirm={handleConfirmPlayOnPc}
         />
+        <MusicPlayer variant="classic" />
       </>
     );
   }
@@ -3387,6 +3391,8 @@ export default function App() {
           onClose={() => setUpdatedSuccessVersion(null)}
         />
       )}
+
+      <MusicPlayer variant="modern" />
     </div>
   );
 }

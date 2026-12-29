@@ -1,0 +1,53 @@
+name: Build TnTxk Windows EXE
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-exe:
+    runs-on: windows-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install web app dependencies
+        run: npm ci
+
+      - name: Build TnTxk frontend (dist/)
+        run: npm run build
+
+      - name: Bundle embedded TnTxk server (desktop-dist/server.mjs)
+        run: |
+          New-Item -ItemType Directory -Force -Path desktop-dist | Out-Null
+          npx esbuild server.ts --bundle --platform=node --format=esm --target=node20 --external:vite --outfile=desktop-dist/server.mjs --banner:js="import { createRequire as __tntxkCreateRequire } from 'module'; const require = __tntxkCreateRequire(import.meta.url);"
+          Get-Item desktop-dist/server.mjs | Select-Object Name, Length
+
+      - name: Install Electron builder in desktop/
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+
+      - name: Build TnTxk Launcher.exe and Setup.exe
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run build:win
+
+      - name: List generated Windows EXEs
+        run: Get-ChildItem -Path dist-exe -Filter *.exe | Select-Object Name, Length
+
+      - name: Upload TnTxk Windows EXE Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TnTxk-Launcher-Windows-EXE
+          path: dist-exe/*.exe
+          retention-days: 30
