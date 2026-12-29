@@ -1,14 +1,23 @@
 {
-  "version": "2.3.31",
+  "version": "2.3.32",
   "releasedAt": "29/12/2026",
-  "title": "Atualização v2.3.31 — Instalador Setup.exe Estilo SKLauncher",
-  "summary": "O instalador Windows agora usa o assistente completo em português (TnTxkLauncher-2.3.31-setup.exe), igual ao SKLauncher: tela de boas-vindas, escolha da pasta, barra de carregamento instalando tudo e pergunta final para abrir o TnTxk Launcher.",
+  "title": "Atualização v2.3.32 — Download Direto de TnTxkLauncher-2.3.32-setup.exe no Site",
+  "summary": "Agora o próprio site baixa o instalador real TnTxkLauncher-2.3.32-setup.exe direto em 1 clique — sem mandar para o GitHub! Assistente completo em português, barra de carregamento e pergunta final para abrir o launcher.",
   "highlights": [
-    "Assistente NSIS completo em Português do Brasil (oneClick: false) com desktop/installer.nsh.",
-    "Tela de carregamento instalando o app + motor interno e opção final 'Sim, abrir o TnTxk Launcher agora'.",
-    "Workflow publica o Setup.exe direto no GitHub Releases e o site detecta automaticamente para baixar em 1 clique."
+    "TnTxkLauncher-2.3.32-setup.exe compilado de verdade e servido diretamente pelo botão principal do site (/download → Windows).",
+    "Zero redirecionamento para o GitHub e zero arquivo .bat ou .zip obrigatório.",
+    "Fluxo igual ao SKLauncher: boas-vindas, escolha da pasta, tela de carregamento e 'Posso abrir o TnTxk Launcher para você agora?'."
   ],
   "history": [
+    {
+      "version": "2.3.32",
+      "releasedAt": "29/12/2026",
+      "notes": [
+        "Compilado o instalador nativo Windows TnTxkLauncher-2.3.32-setup.exe direto com NSIS (ícone TNT oficial, app completo, motor interno e desinstalador).",
+        "Novo endpoint GET /api/windows/download-setup servindo o .exe real diretamente no site oficial.",
+        "Removido o botão de redirecionar ao GitHub da aba Windows do site."
+      ]
+    },
     {
       "version": "2.3.31",
       "releasedAt": "29/12/2026",

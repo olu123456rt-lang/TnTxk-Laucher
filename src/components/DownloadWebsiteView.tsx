@@ -1272,7 +1272,7 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
 
                 {platformTab === 'windows' && (
                   <div className="space-y-5">
-                    {/* Featured: Real assisted setup.exe (exact SKLauncher-setup flow) */}
+                    {/* Featured: Real assisted setup.exe downloaded DIRECTLY from this site (no GitHub!) */}
                     <div className="p-6 sm:p-7 rounded-2xl bg-gradient-to-br from-[#1b1214] via-[#0c1412] to-[#0f1f18] border border-amber-300/40 shadow-[0_14px_40px_rgba(0,0,0,0.45)] space-y-5">
                       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                         <div className="space-y-1.5">
@@ -1280,76 +1280,54 @@ export const DownloadWebsiteView: React.FC<DownloadWebsiteViewProps> = ({
                             Recomendado · Instalador Setup igual ao SKLauncher
                           </div>
                           <h2 className="font-display text-2xl font-bold text-white">
-                            TnTxkLauncher-{CURRENT_APP_VERSION}-setup.exe
+                            {winSetupInfo?.name || `TnTxkLauncher-${CURRENT_APP_VERSION}-setup.exe`}
                           </h2>
                           <p className="text-sm text-slate-300 leading-relaxed max-w-xl">
-                            Igual ao <strong className="text-white">SKlauncher-setup</strong>: você clica, abre o <strong className="text-emerald-300">assistente em português</strong> com <strong className="text-white">tela de carregamento instalando tudo</strong> (sem <code className="text-amber-200">TnTxk-Executor.bat</code> separado), e no final pergunta: <strong className="text-amber-200">"Posso abrir o TnTxk Launcher para você?"</strong>
+                            Baixa <strong className="text-white">direto aqui no site</strong> (sem ir pro GitHub!). Igual ao <strong className="text-white">SKlauncher-setup</strong>: abre o <strong className="text-emerald-300">assistente em português</strong> com <strong className="text-white">tela de carregamento instalando tudo</strong> e no final pergunta: <strong className="text-amber-200">"Posso abrir o TnTxk Launcher para você?"</strong>
                           </p>
                         </div>
                         <span className="text-xs font-mono text-amber-200 whitespace-nowrap">
                           Windows 10 / 11 · x64
+                          {winSetupInfo?.sizeBytes
+                            ? ` · ${(winSetupInfo.sizeBytes / 1024 / 1024).toFixed(1)} MB`
+                            : ''}
                         </span>
                       </div>
 
-                      {winSetupInfo?.available && winSetupInfo.downloadUrl ? (
-                        <div className="rounded-xl bg-emerald-950/45 border border-emerald-400/35 p-4 text-xs text-emerald-100 leading-relaxed">
-                          Instalador pronto para baixar direto:{' '}
-                          <strong className="text-white">{winSetupInfo.name}</strong>
-                          {winSetupInfo.sizeBytes
-                            ? ` (${Math.round(winSetupInfo.sizeBytes / 1024 / 1024)} MB)`
-                            : ''}
-                          . Ao concluir a instalação, marque a opção para abrir o launcher automaticamente.
-                        </div>
-                      ) : (
-                        <div className="rounded-xl bg-black/35 border border-white/10 p-4 text-xs text-slate-300 leading-relaxed space-y-1.5">
-                          <div className="font-semibold text-white">
-                            Como ativar o download direto de <code className="text-amber-200">TnTxkLauncher-{CURRENT_APP_VERSION}-setup.exe</code> (1 vez só):
-                          </div>
-                          <ol className="list-decimal list-inside space-y-1 text-slate-300/95">
-                            <li>Envie a versão <strong className="text-white">v{CURRENT_APP_VERSION}</strong> para o seu repositório no GitHub.</li>
-                            <li>Abra <strong className="text-white">Actions → Build TnTxk Windows Setup EXE → Run workflow</strong>.</li>
-                            <li>Quando ficar verde (~5 min), o workflow publica o <strong className="text-emerald-300">TnTxkLauncher-{CURRENT_APP_VERSION}-setup.exe</strong> no <strong className="text-white">GitHub Releases</strong> e este botão passa a baixar o <strong>.exe</strong> direto em 1 clique!</li>
-                          </ol>
-                        </div>
-                      )}
-
                       <div className="flex flex-wrap items-center gap-3">
-                        {winSetupInfo?.available && winSetupInfo.downloadUrl ? (
-                          <a
-                            href={winSetupInfo.downloadUrl}
-                            className="tntxk-btn-3d inline-flex items-center gap-2 px-5 py-3 rounded-xl text-white text-sm font-semibold cursor-pointer"
+                        <a
+                          href="/api/windows/download-setup"
+                          download={winSetupInfo?.name || `TnTxkLauncher-${CURRENT_APP_VERSION}-setup.exe`}
+                          onClick={() =>
+                            notifyDownload(
+                              `Baixando ${winSetupInfo?.name || `TnTxkLauncher-${CURRENT_APP_VERSION}-setup.exe`} direto do site!`
+                            )
+                          }
+                          className="tntxk-btn-3d inline-flex items-center gap-2 px-5 py-3 rounded-xl text-white text-sm font-semibold cursor-pointer"
+                        >
+                          <Download className="w-4 h-4" />
+                          <span>
+                            Baixar {winSetupInfo?.name || `TnTxkLauncher-${CURRENT_APP_VERSION}-setup.exe`}
+                          </span>
+                        </a>
+                        {onEnterLauncher && (
+                          <button
+                            type="button"
+                            onClick={onEnterLauncher}
+                            className="tntxk-btn-3d-pine inline-flex items-center gap-1.5 px-4 py-3 rounded-xl text-white text-xs sm:text-sm font-semibold cursor-pointer"
                           >
-                            <Download className="w-4 h-4" />
-                            <span>Baixar {winSetupInfo.name || 'TnTxkLauncher-setup.exe'}</span>
-                          </a>
-                        ) : (
-                          <>
-                            <a
-                              href={
-                                winSetupInfo?.actionsUrl ||
-                                'https://github.com/olu123456rt-lang/TnTxk-Laucher/actions/workflows/build-tntxk-exe.yml'
-                              }
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="tntxk-btn-3d inline-flex items-center gap-2 px-5 py-3 rounded-xl text-white text-sm font-semibold cursor-pointer"
-                            >
-                              <ExternalLink className="w-4 h-4" />
-                              <span>Gerar Setup.exe no GitHub</span>
-                            </a>
-                            <a
-                              href="/api/windows/exe-kit"
-                              download="TnTxk-Windows-Setup-Kit.zip"
-                              className="tntxk-btn-3d-pine inline-flex items-center gap-2 px-4 py-3 rounded-xl text-white text-xs sm:text-sm font-semibold cursor-pointer"
-                            >
-                              <Download className="w-4 h-4" />
-                              <span>Baixar Kit Setup (.zip)</span>
-                            </a>
-                          </>
+                            <span>Abrir no navegador</span>
+                          </button>
                         )}
                       </div>
 
-                      <div className="text-xs font-mono text-slate-400">
-                        Arquivo final: TnTxkLauncher-{CURRENT_APP_VERSION}-setup.exe · Assistente PT-BR + Barra de carregamento + Abrir ao concluir
+                      <div className="text-xs text-slate-400 leading-relaxed">
+                        <strong className="text-slate-200">1.</strong> Baixe e abra o <code className="text-amber-200">.exe</code> →{' '}
+                        <strong className="text-slate-200">2.</strong> Aguarde a tela de carregamento →{' '}
+                        <strong className="text-slate-200">3.</strong> Clique em <strong className="text-emerald-300">Concluir</strong> para abrir o TnTxk Launcher!
+                        <span className="block text-[11px] text-slate-500 mt-1">
+                          Dica: se o Windows SmartScreen avisar por não ter certificado pago, clique em Mais informações → Executar assim mesmo.
+                        </span>
                       </div>
                     </div>
 

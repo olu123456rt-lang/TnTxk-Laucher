@@ -305,14 +305,14 @@ async function startServer() {
     }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     return res.json({
-      version: '2.3.31',
+      version: '2.3.32',
       releasedAt: '29/12/2026',
-      title: 'TnTxk Launcher v2.3.31 — Instalador Setup.exe Estilo SKLauncher',
-      summary: 'Instalador assistido em português (TnTxkLauncher-2.3.31-setup.exe) igual ao SKLauncher: tela de boas-vindas, escolha da pasta, barra de carregamento e pergunta final para abrir o TnTxk Launcher.',
+      title: 'TnTxk Launcher v2.3.32 — Download Direto de TnTxkLauncher-2.3.32-setup.exe',
+      summary: 'Agora o site baixa o instalador real TnTxkLauncher-2.3.32-setup.exe direto em 1 clique, sem mandar para o GitHub.',
       highlights: [
-        'Novo instalador assistido NSIS (oneClick: false) em Português do Brasil com tela de carregamento e opção final de abrir o app.',
-        'Workflow publica o TnTxkLauncher-setup.exe direto no GitHub Releases.',
-        'Botão de download no site verifica automaticamente o último Setup.exe publicado.',
+        'Instalador real Windows compilado e baixado diretamente pelo site.',
+        'Assistente completo em português, barra de carregamento e pergunta final para abrir o launcher.',
+        'Motor interno embutido sem precisar de TnTxk-Executor.bat separado.',
       ],
       history: [],
     });
@@ -1534,9 +1534,48 @@ Codigo base do motor Android: https://github.com/MojoLauncher/MojoLauncher
     res.send(zipBuf);
   });
 
-  // Check GitHub Releases for the latest compiled TnTxkLauncher-*-setup.exe (1-click site download)
+  // Direct 1-click download of the real compiled Windows Setup EXE (hosted right on this site!)
+  function findLocalWindowsSetupExe(): { fullPath: string; fileName: string; sizeBytes: number } | null {
+    const installersDir = path.join(process.cwd(), 'installers');
+    if (!fs.existsSync(installersDir)) return null;
+    const files = fs
+      .readdirSync(installersDir)
+      .filter((f) => /^TnTxkLauncher-.*-setup\.exe$/i.test(f) || /\.exe$/i.test(f))
+      .sort()
+      .reverse();
+    if (!files.length) return null;
+    const fileName = files[0];
+    const fullPath = path.join(installersDir, fileName);
+    const stat = fs.statSync(fullPath);
+    if (!stat.isFile() || stat.size < 10_000) return null;
+    return { fullPath, fileName, sizeBytes: stat.size };
+  }
+
+  app.get('/api/windows/download-setup', (_req, res) => {
+    const found = findLocalWindowsSetupExe();
+    if (!found) {
+      return res.status(404).send('Instalador Setup.exe ainda não está disponível no servidor.');
+    }
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Content-Disposition', `attachment; filename="${found.fileName}"`);
+    res.setHeader('Content-Length', String(found.sizeBytes));
+    res.setHeader('Cache-Control', 'no-store');
+    return res.sendFile(found.fullPath);
+  });
+
+  // Check local compiled Setup EXE first (always direct site download — no GitHub redirect!)
   let cachedWinSetup: { checkedAt: number; payload: Record<string, unknown> } | null = null;
   app.get('/api/windows/latest-setup', async (_req, res) => {
+    const localExe = findLocalWindowsSetupExe();
+    if (localExe) {
+      return res.json({
+        available: true,
+        source: 'site',
+        name: localExe.fileName,
+        sizeBytes: localExe.sizeBytes,
+        downloadUrl: '/api/windows/download-setup',
+      });
+    }
     const now = Date.now();
     if (cachedWinSetup && now - cachedWinSetup.checkedAt < 5 * 60 * 1000) {
       return res.json(cachedWinSetup.payload);
