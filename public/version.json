@@ -1,14 +1,23 @@
 {
-  "version": "2.3.32",
+  "version": "2.3.33",
   "releasedAt": "29/12/2026",
-  "title": "Atualização v2.3.32 — Download Direto de TnTxkLauncher-2.3.32-setup.exe no Site",
-  "summary": "Agora o próprio site baixa o instalador real TnTxkLauncher-2.3.32-setup.exe direto em 1 clique — sem mandar para o GitHub! Assistente completo em português, barra de carregamento e pergunta final para abrir o launcher.",
+  "title": "Atualização v2.3.33 — Correção do TnTxkLauncher-2.3.33-setup.exe (Node.js Embutido)",
+  "summary": "O motor Node.js 20 agora vem embutido de verdade dentro do próprio TnTxkLauncher-2.3.33-setup.exe (zero erro de Node.js não encontrado!), a janela preta do PowerShell foi removida e os acentos em português foram corrigidos.",
   "highlights": [
-    "TnTxkLauncher-2.3.32-setup.exe compilado de verdade e servido diretamente pelo botão principal do site (/download → Windows).",
-    "Zero redirecionamento para o GitHub e zero arquivo .bat ou .zip obrigatório.",
-    "Fluxo igual ao SKLauncher: boas-vindas, escolha da pasta, tela de carregamento e 'Posso abrir o TnTxk Launcher para você agora?'."
+    "Node.js 20 oficial embutido diretamente dentro do Setup.exe (instala 100% offline sem falhar).",
+    "Nova abertura silenciosa via wscript.exe sem piscar janela preta do PowerShell/Terminal.",
+    "Acentos em português corrigidos (UTF-8 com BOM) em todas as mensagens do launcher."
   ],
   "history": [
+    {
+      "version": "2.3.33",
+      "releasedAt": "29/12/2026",
+      "notes": [
+        "Corrigido erro 'O motor do TnTxk Launcher (Node.js) não foi encontrado' embutindo o node.exe oficial direto no TnTxkLauncher-2.3.33-setup.exe.",
+        "Removida a janela preta do PowerShell/Windows Terminal usando launcher VBS silencioso.",
+        "Corrigida a codificação de acentos em português (UTF-8 BOM + CRLF) no script de inicialização."
+      ]
+    },
     {
       "version": "2.3.32",
       "releasedAt": "29/12/2026",

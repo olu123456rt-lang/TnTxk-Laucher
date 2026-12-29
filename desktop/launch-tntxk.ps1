@@ -1,4 +1,4 @@
-# TnTxk Launcher — Inicializador local silencioso (sem janela preta)
+﻿# TnTxk Launcher — Inicializador local silencioso (sem janela preta)
 $ErrorActionPreference = 'SilentlyContinue'
 $installDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $port = 41937
@@ -13,7 +13,7 @@ function Test-TnTxkServer {
   }
 }
 
-# Localiza Node.js (portable embutido ou instalado no sistema)
+# Localiza o motor Node.js embutido (runtime\node.exe) ou do sistema
 $nodeExe = Join-Path $installDir 'runtime\node.exe'
 if (-not (Test-Path $nodeExe)) {
   $sysNode = Get-Command node -ErrorAction SilentlyContinue
@@ -25,7 +25,7 @@ if (-not (Test-Path $nodeExe)) {
 if (-not (Test-Path $nodeExe)) {
   Add-Type -AssemblyName System.Windows.Forms
   [System.Windows.Forms.MessageBox]::Show(
-    "O motor do TnTxk Launcher (Node.js) não foi encontrado.`nExecute o instalador TnTxkLauncher-setup.exe novamente com internet para completar a instalação.",
+    "O motor do TnTxk Launcher (Node.js) não foi encontrado.`nBaixe e execute o instalador TnTxkLauncher-2.3.33-setup.exe atualizado no site.",
     "TnTxk Launcher",
     [System.Windows.Forms.MessageBoxButtons]::OK,
     [System.Windows.Forms.MessageBoxIcon]::Warning
@@ -51,10 +51,24 @@ if (-not (Test-TnTxkServer)) {
     -WindowStyle Hidden `
     -PassThru
 
-  for ($i = 0; $i -lt 50; $i++) {
+  for ($i = 0; $i -lt 60; $i++) {
     if (Test-TnTxkServer) { break }
-    Start-Sleep -Milliseconds 300
+    Start-Sleep -Milliseconds 250
   }
+}
+
+if (-not (Test-TnTxkServer)) {
+  Add-Type -AssemblyName System.Windows.Forms
+  [System.Windows.Forms.MessageBox]::Show(
+    "Não foi possível iniciar o servidor interno do TnTxk Launcher.`nTente fechar outros programas usando a porta $port e abrir novamente.",
+    "TnTxk Launcher",
+    [System.Windows.Forms.MessageBoxButtons]::OK,
+    [System.Windows.Forms.MessageBoxIcon]::Error
+  ) | Out-Null
+  if ($serverProc -and -not $serverProc.HasExited) {
+    Stop-Process -Id $serverProc.Id -Force -ErrorAction SilentlyContinue
+  }
+  exit 1
 }
 
 # Abre em janela própria de aplicativo (Edge/Chrome --app), sem abas do navegador
@@ -89,7 +103,6 @@ if ($browserExe) {
       "--no-first-run",
       "--no-default-browser-check"
     ) -PassThru
-  # Mantém o servidor vivo enquanto a janela estiver aberta
   if ($winProc) {
     $winProc.WaitForExit()
   }
@@ -97,7 +110,7 @@ if ($browserExe) {
   Start-Process "$url/"
 }
 
-# Ao fechar o launcher, encerra o motor interno criado por esta sessão
+# Encerra o motor interno criado por esta sessão ao fechar o launcher
 if ($serverProc -and -not $serverProc.HasExited) {
   Stop-Process -Id $serverProc.Id -Force -ErrorAction SilentlyContinue
 }

@@ -1,7 +1,7 @@
 {
   "name": "tntxk-launcher-desktop",
   "productName": "TnTxk Launcher",
-  "version": "2.3.32",
+  "version": "2.3.33",
   "description": "TnTxk Launcher — Instalador oficial Windows estilo SKLauncher (Setup com assistente, barra de progresso e opção de abrir ao concluir).",
   "author": "luigifgiko",
   "main": "main.cjs",

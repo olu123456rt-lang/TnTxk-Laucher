@@ -305,14 +305,14 @@ async function startServer() {
     }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     return res.json({
-      version: '2.3.32',
+      version: '2.3.33',
       releasedAt: '29/12/2026',
-      title: 'TnTxk Launcher v2.3.32 — Download Direto de TnTxkLauncher-2.3.32-setup.exe',
-      summary: 'Agora o site baixa o instalador real TnTxkLauncher-2.3.32-setup.exe direto em 1 clique, sem mandar para o GitHub.',
+      title: 'TnTxk Launcher v2.3.33 — Correção do Setup.exe (Node.js Embutido)',
+      summary: 'Node.js 20 agora vem embutido dentro do próprio TnTxkLauncher-2.3.33-setup.exe, sem janela preta do PowerShell e com acentos PT-BR corrigidos.',
       highlights: [
-        'Instalador real Windows compilado e baixado diretamente pelo site.',
-        'Assistente completo em português, barra de carregamento e pergunta final para abrir o launcher.',
-        'Motor interno embutido sem precisar de TnTxk-Executor.bat separado.',
+        'Motor Node.js 20 embutido direto no instalador (funciona 100% offline).',
+        'Abertura silenciosa via wscript.exe sem piscar janela preta.',
+        'Acentos em português corrigidos (UTF-8 com BOM).',
       ],
       history: [],
     });
