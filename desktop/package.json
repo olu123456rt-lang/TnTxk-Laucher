@@ -1,12 +1,12 @@
 {
   "name": "tntxk-launcher-desktop",
   "productName": "TnTxk Launcher",
-  "version": "2.3.30",
-  "description": "TnTxk Launcher — Aplicativo Windows independente (sem executor separado) com suporte a Minecraft Java, mods Modrinth/CurseForge, skins, Java automático e Rádio TnTxk.",
+  "version": "2.3.31",
+  "description": "TnTxk Launcher — Instalador oficial Windows estilo SKLauncher (Setup com assistente, barra de progresso e opção de abrir ao concluir).",
   "author": "luigifgiko",
   "main": "main.cjs",
   "scripts": {
-    "build:win": "electron-builder --win nsis portable"
+    "build:win": "electron-builder --win nsis"
   },
   "devDependencies": {
     "electron": "^33.2.1",
@@ -43,32 +43,31 @@
     ],
     "win": {
       "icon": "../public/tntxk-logo.ico",
-      "artifactName": "${productName} ${version} ${target}.${ext}",
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
-        },
-        {
-          "target": "portable",
           "arch": ["x64"]
         }
       ]
     },
     "nsis": {
-      "oneClick": true,
+      "oneClick": false,
       "perMachine": false,
       "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "language": "1046",
+      "installerLanguages": ["pt_BR"],
+      "displayLanguageSelector": false,
       "shortcutName": "TnTxk Launcher",
       "installerIcon": "../public/tntxk-logo.ico",
       "uninstallerIcon": "../public/tntxk-logo.ico",
       "installerHeaderIcon": "../public/tntxk-logo.ico",
-      "artifactName": "TnTxk Launcher Setup.exe"
-    },
-    "portable": {
-      "artifactName": "TnTxk Launcher.exe"
+      "include": "installer.nsh",
+      "artifactName": "TnTxkLauncher-${version}-setup.${ext}"
     }
   }
 }

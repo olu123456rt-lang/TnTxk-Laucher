@@ -1,14 +1,23 @@
 {
-  "version": "2.3.30",
+  "version": "2.3.31",
   "releasedAt": "29/12/2026",
-  "title": "Atualização v2.3.30 — Aplicativo Windows TnTxk Launcher.exe",
-  "summary": "Novo aplicativo Windows real em Electron (tipo SKLauncher): gera TnTxk Launcher Setup.exe e TnTxk Launcher.exe com janela própria, ícone TNT e motor interno embutido — sem precisar de TnTxk-Executor.bat separado.",
+  "title": "Atualização v2.3.31 — Instalador Setup.exe Estilo SKLauncher",
+  "summary": "O instalador Windows agora usa o assistente completo em português (TnTxkLauncher-2.3.31-setup.exe), igual ao SKLauncher: tela de boas-vindas, escolha da pasta, barra de carregamento instalando tudo e pergunta final para abrir o TnTxk Launcher.",
   "highlights": [
-    "Novo aplicativo Windows desktop/ (Electron) com motor interno embutido que instala Java, Minecraft, mods e loaders direto no PC.",
-    "Workflow .github/workflows/build-tntxk-exe.yml para gerar TnTxk Launcher Setup.exe (instalador com atalho) e TnTxk Launcher.exe (portátil).",
-    "Aba Baixar → Windows do site oficial atualizada com o botão 'Baixar Kit EXE (.zip)' e guia passo a passo."
+    "Assistente NSIS completo em Português do Brasil (oneClick: false) com desktop/installer.nsh.",
+    "Tela de carregamento instalando o app + motor interno e opção final 'Sim, abrir o TnTxk Launcher agora'.",
+    "Workflow publica o Setup.exe direto no GitHub Releases e o site detecta automaticamente para baixar em 1 clique."
   ],
   "history": [
+    {
+      "version": "2.3.31",
+      "releasedAt": "29/12/2026",
+      "notes": [
+        "Alterado desktop/package.json para modo assistido (oneClick: false, allowToChangeInstallationDirectory: true, runAfterFinish: true, pt_BR) com nome TnTxkLauncher-2.3.31-setup.exe.",
+        "Criado desktop/installer.nsh com telas em português: boas-vindas, progresso da instalação e pergunta final para abrir o TnTxk Launcher.",
+        "Adicionado GET /api/windows/latest-setup e publicação automática no GitHub Releases pelo workflow."
+      ]
+    },
     {
       "version": "2.3.30",
       "releasedAt": "29/12/2026",

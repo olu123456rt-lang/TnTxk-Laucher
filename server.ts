@@ -305,14 +305,14 @@ async function startServer() {
     }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     return res.json({
-      version: '2.3.30',
+      version: '2.3.31',
       releasedAt: '29/12/2026',
-      title: 'TnTxk Launcher v2.3.30 — Aplicativo Windows TnTxk Launcher.exe',
-      summary: 'Novo app desktop Windows em Electron (tipo SKLauncher): abre em janela própria com motor interno embutido (sem precisar de TnTxk-Executor.bat separado) e gera TnTxk Launcher Setup.exe + TnTxk Launcher.exe.',
+      title: 'TnTxk Launcher v2.3.31 — Instalador Setup.exe Estilo SKLauncher',
+      summary: 'Instalador assistido em português (TnTxkLauncher-2.3.31-setup.exe) igual ao SKLauncher: tela de boas-vindas, escolha da pasta, barra de carregamento e pergunta final para abrir o TnTxk Launcher.',
       highlights: [
-        'Novo projeto desktop/ (Electron) que embute todo o launcher e o motor Windows em um único .exe.',
-        'Workflow .github/workflows/build-tntxk-exe.yml para compilar TnTxk Launcher Setup.exe e TnTxk Launcher.exe.',
-        'Novo botão e kit GET /api/windows/exe-kit na aba Windows do site oficial (/download).',
+        'Novo instalador assistido NSIS (oneClick: false) em Português do Brasil com tela de carregamento e opção final de abrir o app.',
+        'Workflow publica o TnTxkLauncher-setup.exe direto no GitHub Releases.',
+        'Botão de download no site verifica automaticamente o último Setup.exe publicado.',
       ],
       history: [],
     });
@@ -1534,30 +1534,85 @@ Codigo base do motor Android: https://github.com/MojoLauncher/MojoLauncher
     res.send(zipBuf);
   });
 
-  // Downloadable GitHub Actions kit to compile a standalone Windows app (TnTxk Launcher.exe + Setup.exe)
+  // Check GitHub Releases for the latest compiled TnTxkLauncher-*-setup.exe (1-click site download)
+  let cachedWinSetup: { checkedAt: number; payload: Record<string, unknown> } | null = null;
+  app.get('/api/windows/latest-setup', async (_req, res) => {
+    const now = Date.now();
+    if (cachedWinSetup && now - cachedWinSetup.checkedAt < 5 * 60 * 1000) {
+      return res.json(cachedWinSetup.payload);
+    }
+    const repo = 'olu123456rt-lang/TnTxk-Laucher';
+    const actionsUrl = `https://github.com/${repo}/actions/workflows/build-tntxk-exe.yml`;
+    try {
+      const ghRes = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'TnTxk-Launcher',
+        },
+        signal: AbortSignal.timeout(4500),
+      });
+      if (ghRes.ok) {
+        const data = (await ghRes.json()) as {
+          tag_name?: string;
+          html_url?: string;
+          published_at?: string;
+          assets?: Array<{ name?: string; size?: number; browser_download_url?: string }>;
+        };
+        const assets = Array.isArray(data.assets) ? data.assets : [];
+        const setupAsset =
+          assets.find((a) => /-setup\.exe$/i.test(String(a.name || ''))) ||
+          assets.find((a) => /\.exe$/i.test(String(a.name || '')));
+        if (setupAsset?.browser_download_url) {
+          const payload = {
+            available: true,
+            name: String(setupAsset.name || 'TnTxkLauncher-setup.exe'),
+            sizeBytes: Number(setupAsset.size || 0),
+            downloadUrl: setupAsset.browser_download_url,
+            tag: String(data.tag_name || ''),
+            releaseUrl: String(data.html_url || `https://github.com/${repo}/releases`),
+            publishedAt: String(data.published_at || ''),
+            actionsUrl,
+          };
+          cachedWinSetup = { checkedAt: now, payload };
+          return res.json(payload);
+        }
+      }
+    } catch {
+      // Fallback below when offline or no release exists yet
+    }
+    const fallback = {
+      available: false,
+      actionsUrl,
+      releasesUrl: `https://github.com/${repo}/releases`,
+    };
+    cachedWinSetup = { checkedAt: now, payload: fallback };
+    return res.json(fallback);
+  });
+
+  // Downloadable GitHub Actions kit to compile a standalone Windows Setup EXE (SKLauncher-style)
   app.get('/api/windows/exe-kit', (_req, res) => {
     const wfPath = path.join(process.cwd(), '.github', 'workflows', 'build-tntxk-exe.yml');
     const mainPath = path.join(process.cwd(), 'desktop', 'main.cjs');
     const pkgPath = path.join(process.cwd(), 'desktop', 'package.json');
+    const nshPath = path.join(process.cwd(), 'desktop', 'installer.nsh');
     const icoPath = path.join(process.cwd(), 'public', 'tntxk-logo.ico');
 
-    const readmePtBr = `# Como gerar o SEU TnTxk Launcher.exe (Igual ao SKLauncher)
+    const readmePtBr = `# Como gerar o SEU TnTxkLauncher-setup.exe (Igual ao SKLauncher)
 
-Este kit cria um **aplicativo Windows real (.exe)** — sem precisar de \`TnTxk-Executor.bat\` separado!
-O **TnTxk Launcher.exe** abre em uma janela propria com o icone TNT do TnTxk, inicia o motor interno automaticamente e instala Java, Minecraft, mods (Modrinth/CurseForge), Forge/Fabric/NeoForge/Quilt, skins e a Radio TnTxk tudo dentro dele.
-
-Arquivos gerados:
-- **TnTxk Launcher Setup.exe** — instalador completo (cria atalho na Area de Trabalho e Menu Iniciar automaticamente).
-- **TnTxk Launcher.exe** — versao portatil (basta dar dois cliques para abrir, estilo SKLauncher).
+Este kit gera um **instalador Windows real (\`TnTxkLauncher-2.3.31-setup.exe\`)** com o mesmo fluxo do **SKlauncher-setup**:
+1. Tela de boas-vindas em Portugues do Brasil
+2. Escolha da pasta onde instalar
+3. **Tela de carregamento** com barra de progresso instalando o app e o motor interno (sem \`TnTxk-Executor.bat\` separado!)
+4. Tela final perguntando: **"Posso abrir o TnTxk Launcher para voce agora?"**
 
 ## Passo a passo (gratis pelo GitHub, sem programar)
 
-1. Envie esta atualizacao (**v2.3.30**) para o seu repositorio no GitHub (\`desktop/\` e \`.github/workflows/build-tntxk-exe.yml\` ja vao junto!).
+1. Envie esta atualizacao (**v2.3.31**) para o seu repositorio no GitHub (\`desktop/\` e \`.github/workflows/build-tntxk-exe.yml\` ja vao junto!).
 2. Abra o seu repositorio no GitHub e clique na aba **Actions**.
-3. No menu da esquerda, clique em **Build TnTxk Windows EXE**.
+3. No menu da esquerda, clique em **Build TnTxk Windows Setup EXE**.
 4. Clique em **Run workflow** e aguarde ficar verde (~5 a 8 minutos).
-5. Role ate **Artifacts** no final da pagina e baixe **TnTxk-Launcher-Windows-EXE**.
-6. Descompacte o zip no seu PC e abra **TnTxk Launcher Setup.exe** (ou **TnTxk Launcher.exe**).
+5. O workflow publica automaticamente o **\`TnTxkLauncher-2.3.31-setup.exe\`** em **Releases** (e o botao do site passa a baixar o \`.exe\` direto em 1 clique!).
+6. Voce tambem pode baixar direto em **Artifacts → TnTxk-Launcher-Setup-EXE**.
 
 Criado para o TnTxk Launcher (Criador: luigifgiko).
 `;
@@ -1574,13 +1629,16 @@ Criado para o TnTxk Launcher (Criador: luigifgiko).
     if (fs.existsSync(pkgPath)) {
       zipEntries.push({ name: 'desktop/package.json', data: fs.readFileSync(pkgPath) });
     }
+    if (fs.existsSync(nshPath)) {
+      zipEntries.push({ name: 'desktop/installer.nsh', data: fs.readFileSync(nshPath) });
+    }
     if (fs.existsSync(icoPath)) {
       zipEntries.push({ name: 'public/tntxk-logo.ico', data: fs.readFileSync(icoPath) });
     }
 
     const zipBuf = createZipBuffer(zipEntries);
     res.setHeader('Content-Type', 'application/zip');
-    res.setHeader('Content-Disposition', 'attachment; filename="TnTxk-Windows-EXE-Kit.zip"');
+    res.setHeader('Content-Disposition', 'attachment; filename="TnTxk-Windows-Setup-Kit.zip"');
     res.setHeader('Cache-Control', 'no-store');
     res.send(zipBuf);
   });
