@@ -305,14 +305,14 @@ async function startServer() {
     }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     return res.json({
-      version: '2.3.33',
+      version: '2.3.34',
       releasedAt: '29/12/2026',
-      title: 'TnTxk Launcher v2.3.33 — Correção do Setup.exe (Node.js Embutido)',
-      summary: 'Node.js 20 agora vem embutido dentro do próprio TnTxkLauncher-2.3.33-setup.exe, sem janela preta do PowerShell e com acentos PT-BR corrigidos.',
+      title: 'TnTxk Launcher v2.3.34 — Sons de Clique em Todo o Launcher',
+      summary: 'Agora qualquer clique em botões, abas, cards ou JOGAR faz som estilo Minecraft em todo o launcher e no site.',
       highlights: [
-        'Motor Node.js 20 embutido direto no instalador (funciona 100% offline).',
-        'Abertura silenciosa via wscript.exe sem piscar janela preta.',
-        'Acentos em português corrigidos (UTF-8 com BOM).',
+        'Sons de clique locais ativos em todas as telas.',
+        'Som especial ao clicar em JOGAR, abas, alternar opções e fechar.',
+        'Controle rápido Ligado/Desligado na Rádio TnTxk.',
       ],
       history: [],
     });

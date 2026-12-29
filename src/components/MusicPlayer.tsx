@@ -17,6 +17,11 @@ import {
   TNTXK_TRACKS,
   tntxkMusicEngine,
 } from '../utils/tntxkMusic';
+import {
+  isUiSoundsEnabled,
+  setUiSoundsEnabled,
+  subscribeUiSounds,
+} from '../utils/uiSounds';
 
 export type MusicPlayerVariant = 'site' | 'modern' | 'classic' | 'mobile';
 
@@ -36,9 +41,14 @@ export const MusicPlayer: React.FC<MusicPlayerProps> = ({ variant = 'modern' }) 
   const [expanded, setExpanded] = useState(false);
   const [bars, setBars] = useState<number[]>(() => new Array(14).fill(0.08));
   const [exporting, setExporting] = useState(false);
+  const [clicksEnabled, setClicksEnabled] = useState<boolean>(() => isUiSoundsEnabled());
 
   useEffect(() => {
     return tntxkMusicEngine.subscribe(setSnap);
+  }, []);
+
+  useEffect(() => {
+    return subscribeUiSounds(setClicksEnabled);
   }, []);
 
   useEffect(() => {
@@ -239,6 +249,20 @@ export const MusicPlayer: React.FC<MusicPlayerProps> = ({ variant = 'modern' }) 
                 <span>.wav</span>
               </button>
             </div>
+
+            {/* Botão rápido para ligar/desligar sons de clique */}
+            <button
+              type="button"
+              onClick={() => setUiSoundsEnabled(!clicksEnabled)}
+              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-colors ${
+                clicksEnabled
+                  ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-200'
+                  : 'bg-white/5 border-white/10 text-slate-400'
+              }`}
+            >
+              <span>Sons de clique no launcher</span>
+              <span>{clicksEnabled ? 'Ligado' : 'Desligado'}</span>
+            </button>
 
             {/* Lista das 3 faixas originais */}
             <div className="space-y-1 pt-1 border-t border-white/10">

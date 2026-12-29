@@ -53,6 +53,7 @@ import {
   exportInstanceAsMrpack,
   importInstanceFromMrpackFile,
 } from './utils/instanceShare';
+import { installGlobalClickSounds } from './utils/uiSounds';
 import {
   deleteInstanceContentOnHost,
   deleteInstanceFolderOnHost,
@@ -247,6 +248,10 @@ export default function App() {
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    return installGlobalClickSounds();
   }, []);
 
   const switchSiteMode = (openSite: boolean) => {

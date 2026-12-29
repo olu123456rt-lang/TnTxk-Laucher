@@ -3,7 +3,7 @@ Unicode True
 !include "LogicLib.nsh"
 
 !define APP_NAME "TnTxk Launcher"
-!define APP_VERSION "2.3.33"
+!define APP_VERSION "2.3.34"
 !define APP_PUBLISHER "luigifgiko"
 !define APP_EXE "TnTxkLauncher.exe"
 

@@ -1,14 +1,23 @@
 {
-  "version": "2.3.33",
+  "version": "2.3.34",
   "releasedAt": "29/12/2026",
-  "title": "Atualização v2.3.33 — Correção do TnTxkLauncher-2.3.33-setup.exe (Node.js Embutido)",
-  "summary": "O motor Node.js 20 agora vem embutido de verdade dentro do próprio TnTxkLauncher-2.3.33-setup.exe (zero erro de Node.js não encontrado!), a janela preta do PowerShell foi removida e os acentos em português foram corrigidos.",
+  "title": "Atualização v2.3.34 — Sons de Clique em Todo o Launcher",
+  "summary": "Agora qualquer clique em botões, abas, cards, opções ou no botão JOGAR faz som estilo Minecraft em todo o launcher (Novo, Clássico e Celular) e no site oficial.",
   "highlights": [
-    "Node.js 20 oficial embutido diretamente dentro do Setup.exe (instala 100% offline sem falhar).",
-    "Nova abertura silenciosa via wscript.exe sem piscar janela preta do PowerShell/Terminal.",
-    "Acentos em português corrigidos (UTF-8 com BOM) em todas as mensagens do launcher."
+    "Sons de clique táteis inspirados no Minecraft ativos em todo o launcher e no site.",
+    "Sons diferentes para abas, botões normais, ligar/desligar, fechar e o botão JOGAR.",
+    "Botão rápido dentro da Rádio TnTxk para ligar ou desligar os sons de clique."
   ],
   "history": [
+    {
+      "version": "2.3.34",
+      "releasedAt": "29/12/2026",
+      "notes": [
+        "Criado motor de efeitos sonoros locais (src/utils/uiSounds.ts) sem depender de arquivos externos.",
+        "Cliques sonoros ativos globalmente em todas as telas, modais, menus e no site.",
+        "Instalador TnTxkLauncher-2.3.34-setup.exe recompilado com a novidade e Node.js 20 embutido."
+      ]
+    },
     {
       "version": "2.3.33",
       "releasedAt": "29/12/2026",

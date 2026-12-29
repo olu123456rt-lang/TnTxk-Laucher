@@ -7,13 +7,13 @@ AutoCloseWindow true
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 
-VIProductVersion "2.3.33.0"
+VIProductVersion "2.3.34.0"
 VIAddVersionKey "ProductName" "TnTxk Launcher"
 VIAddVersionKey "CompanyName" "luigifgiko"
 VIAddVersionKey "LegalCopyright" "luigifgiko"
 VIAddVersionKey "FileDescription" "TnTxk Launcher"
-VIAddVersionKey "FileVersion" "2.3.33.0"
-VIAddVersionKey "ProductVersion" "2.3.33"
+VIAddVersionKey "FileVersion" "2.3.34.0"
+VIAddVersionKey "ProductVersion" "2.3.34"
 
 Section "Launch"
   SetOutPath "$EXEDIR"
